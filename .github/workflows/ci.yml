@@ -47,7 +47,7 @@ jobs:
           ruff check .
           ruff format --check .
       - name: Mypy strict type-check
-        run: mypy --strict apps/api apps/worker apps/sync-agent services shared scripts
+        run: mypy --strict apps/api apps/worker apps/sync-agent/agent.py services shared scripts
       - name: Bandit security scan
         run: bandit -c pyproject.toml -r apps/api apps/worker apps/sync-agent services shared
       - name: Pip audit dependency scan

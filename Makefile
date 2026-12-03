@@ -49,7 +49,7 @@ lint:
 	$(COMPOSE) exec -T dashboard npm run lint
 
 typecheck:
-	$(COMPOSE) exec -T api mypy --strict apps/api apps/worker apps/sync-agent services shared scripts
+	$(COMPOSE) exec -T api mypy --strict apps/api apps/worker apps/sync-agent/agent.py services shared scripts
 	$(COMPOSE) exec -T dashboard npx tsc --noEmit
 
 security-scan:

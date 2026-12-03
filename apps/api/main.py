@@ -1,0 +1,45 @@
+"""FastAPI application entrypoint for HisabPilot AI."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from apps.api.middleware.security import RequestIDMiddleware, SecurityHeadersMiddleware
+from apps.api.routers import audit, auth, companies, health, users
+from shared.config import get_settings
+from shared.security.logging import configure_logging
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+
+    app = FastAPI(
+        title="HisabPilot AI API",
+        version="0.1.0",
+        docs_url="/api/docs" if settings.app_env != "production" else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if settings.app_env != "production" else None,
+    )
+
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RequestIDMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Request-ID"],
+    )
+
+    app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(users.router)
+    app.include_router(companies.router)
+    app.include_router(audit.router)
+
+    return app
+
+
+app = create_app()
