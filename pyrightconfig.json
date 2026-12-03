@@ -1,0 +1,12 @@
+{
+  "pythonVersion": "3.12",
+  "extraPaths": ["."],
+  "venvPath": ".",
+  "venv": ".venv",
+  "exclude": [
+    "**/node_modules",
+    "apps/dashboard/.next",
+    ".venv",
+    "backups"
+  ]
+}

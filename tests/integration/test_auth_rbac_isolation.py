@@ -1,4 +1,4 @@
-"""Integration tests: auth flows, lockout, rate limits, RBAC matrix, audit chain, and tenant isolation."""
+"""Integration tests: auth, lockout, rate limits, RBAC matrix, audit chain, and isolation."""
 
 from __future__ import annotations
 
@@ -15,7 +15,12 @@ from shared.security.passwords import hash_password
 pytestmark = pytest.mark.integration
 
 
-def _login(client: TestClient, email: str, password: str, company_slug: str | None = None) -> dict[str, object]:
+def _login(
+    client: TestClient,
+    email: str,
+    password: str,
+    company_slug: str | None = None,
+) -> dict[str, object]:
     payload: dict[str, str] = {"email": email, "password": password}
     if company_slug:
         payload["company_slug"] = company_slug
@@ -188,12 +193,19 @@ def test_rbac_matrix_and_security_audit_events(client: TestClient, db_session: S
 
         for method, path in forbidden:
             body = (
-                {"email": "x@y.com", "full_name": "X Y", "role": "readonly_viewer", "password": "Valid@Password123"}
+                {
+                    "email": "x@y.com",
+                    "full_name": "X Y",
+                    "role": "readonly_viewer",
+                    "password": "Valid@Password123",
+                }
                 if method == "POST"
                 else ({"data_mode": "demo"} if method == "PATCH" else None)
             )
             r = client.request(method, path, headers=headers, json=body)
-            assert r.status_code == 403, f"{email} expected 403 for {method} {path}, got {r.status_code}"
+            assert r.status_code == 403, (
+                f"{email} expected 403 for {method} {path}, got {r.status_code}"
+            )
 
     # Verify denied actions were logged and audit hash chain remains valid
     client.cookies.clear()
@@ -261,7 +273,9 @@ def test_forced_logout_on_deactivation_and_cross_company_isolation(
 
     # Deactivate Staff A while holding Staff A session cookie -> immediate forced logout
     staff_a = db_session.execute(
-        select(User).where(User.company_id == company_a.id, User.email == "staff@himalayan.example.com")
+        select(User).where(
+            User.company_id == company_a.id, User.email == "staff@himalayan.example.com"
+        )
     ).scalar_one()
 
     staff_client = TestClient(client.app)

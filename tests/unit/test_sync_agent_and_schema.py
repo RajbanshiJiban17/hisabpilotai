@@ -1,4 +1,4 @@
-"""Unit tests verifying complete MySQL 8 schema coverage, sync agent signing, and worker claiming."""
+"""Unit tests verifying MySQL 8 schema coverage, sync agent signing, and worker claiming."""
 
 from __future__ import annotations
 

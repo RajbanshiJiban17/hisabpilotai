@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     ai_enabled: bool = False
 
     # API & Security
-    api_host: str = "0.0.0.0"  # noqa: S104
+    api_host: str = "127.0.0.1"
     api_port: int = 8000
     cors_origins: str = "http://localhost:3000,https://localhost"
 
@@ -59,7 +59,8 @@ class Settings(BaseSettings):
         "mysql+pymysql://hisabpilot_app:app_dev_password@mysql:3306/hisabpilot?charset=utf8mb4"
     )
     migration_database_url: str = (
-        "mysql+pymysql://hisabpilot_migrator:migrator_dev_password@mysql:3306/hisabpilot?charset=utf8mb4"
+        "mysql+pymysql://hisabpilot_migrator:migrator_dev_password"
+        "@mysql:3306/hisabpilot?charset=utf8mb4"
     )
 
     # Redis & Celery

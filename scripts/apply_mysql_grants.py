@@ -39,24 +39,26 @@ def apply_least_privilege_grants(
         table_names = [str(r[0]) for r in tables_rows if SAFE_IDENT_RE.match(str(r[0]))]
 
         # Revoke broad DB-level grants so table-level append-only rules take effect
-        conn.execute(text(f"REVOKE ALL PRIVILEGES ON `{db_name}`.* FROM '{app_user}'@'%'"))
+        revoke_sql = f"REVOKE ALL PRIVILEGES ON `{db_name}`.* FROM '{app_user}'@'%'"  # nosec B608
+        conn.execute(text(revoke_sql))
 
         for tbl in table_names:
             if tbl == "audit_events":
-                conn.execute(
-                    text(f"GRANT SELECT, INSERT ON `{db_name}`.`audit_events` TO '{app_user}'@'%'")
+                grant_sql = (
+                    f"GRANT SELECT, INSERT ON `{db_name}`.`audit_events` "  # nosec B608
+                    f"TO '{app_user}'@'%'"
                 )
             elif tbl == "alembic_version":
-                conn.execute(
-                    text(f"GRANT SELECT ON `{db_name}`.`alembic_version` TO '{app_user}'@'%'")
+                grant_sql = (
+                    f"GRANT SELECT ON `{db_name}`.`alembic_version` "  # nosec B608
+                    f"TO '{app_user}'@'%'"
                 )
             else:
-                conn.execute(
-                    text(
-                        f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_name}`.`{tbl}` "
-                        f"TO '{app_user}'@'%'"
-                    )
+                grant_sql = (
+                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_name}`.`{tbl}` "  # nosec B608
+                    f"TO '{app_user}'@'%'"
                 )
+            conn.execute(text(grant_sql))
 
         conn.execute(text("FLUSH PRIVILEGES"))
 

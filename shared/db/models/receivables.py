@@ -319,7 +319,9 @@ class PaymentAllocation(Base, TenantMixin, TimestampMixin):
 class Adjustment(Base, TenantMixin, TimestampMixin):
     __tablename__ = "adjustments"
     __table_args__ = (
-        UniqueConstraint("company_id", "source_reference", name="uq_adjustments_company_source_ref"),
+        UniqueConstraint(
+            "company_id", "source_reference", name="uq_adjustments_company_source_ref"
+        ),
         Index("ix_adjustments_company_party", "company_id", "party_id"),
         MYSQL_TABLE_ARGS,
     )

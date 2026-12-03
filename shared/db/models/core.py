@@ -124,13 +124,17 @@ class SystemSetting(Base, TenantMixin, TimestampMixin):
         default=SendMode.DRY_RUN,
     )
     go_live_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    go_live_checklist_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    go_live_checklist_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
     go_live_approved_by: Mapped[int | None] = mapped_column(
         PKIdType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     go_live_approved_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     pilot_allowlist_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    retention_policy_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    retention_policy_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
     sync_agent_key_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     sync_agent_hmac_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
 

@@ -25,7 +25,12 @@ from shared.security.encryption import encrypt_secret
 from shared.security.passwords import hash_password
 
 DEMO_USERS: list[tuple[str, str, UserRole, str]] = [
-    ("owner@himalayan.example.com", "Aarav Shrestha (Owner)", UserRole.OWNER_ADMIN, "Owner@Hisab2026!"),
+    (
+        "owner@himalayan.example.com",
+        "Aarav Shrestha (Owner)",
+        UserRole.OWNER_ADMIN,
+        "Owner@Hisab2026!",
+    ),
     (
         "manager@himalayan.example.com",
         "Sita Adhikari (Accounts Manager)",
