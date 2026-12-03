@@ -50,7 +50,7 @@ include = ["apps*", "services*", "shared*", "tools*", "scripts*"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["apps", "services", "shared", "tools", "scripts", "tests", "migrations"]
+src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "S", "ASYNC", "RUF"]
@@ -70,6 +70,10 @@ disallow_untyped_defs = true
 plugins = ["pydantic.mypy"]
 mypy_path = "."
 exclude = ["apps/dashboard", "node_modules", ".venv"]
+
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

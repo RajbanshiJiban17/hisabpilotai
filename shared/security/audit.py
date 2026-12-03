@@ -83,9 +83,7 @@ class AuditService:
     ) -> AuditEvent:
         """Append a redacted, hash-chained audit event within the active DB transaction."""
         stmt = (
-            select(AuditChainHead)
-            .where(AuditChainHead.company_id == company_id)
-            .with_for_update()
+            select(AuditChainHead).where(AuditChainHead.company_id == company_id).with_for_update()
         )
         head = db.execute(stmt).scalar_one_or_none()
 

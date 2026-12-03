@@ -134,8 +134,10 @@ def login(
             headers={"Retry-After": str(retry)},
         )
 
-    stmt = select(User).join(Company, User.company_id == Company.id).where(
-        User.email == payload.email.lower()
+    stmt = (
+        select(User)
+        .join(Company, User.company_id == Company.id)
+        .where(User.email == payload.email.lower())
     )
     if payload.company_slug:
         stmt = stmt.where(Company.slug == payload.company_slug)

@@ -199,9 +199,7 @@ class DeliveryEvent(Base, TenantMixin):
 class ApprovalTask(Base, TenantMixin, TimestampMixin):
     __tablename__ = "approval_tasks"
     __table_args__ = (
-        UniqueConstraint(
-            "company_id", "notification_id", name="uq_approval_tasks_notification"
-        ),
+        UniqueConstraint("company_id", "notification_id", name="uq_approval_tasks_notification"),
         Index("ix_approval_tasks_company_decision", "company_id", "decision"),
         MYSQL_TABLE_ARGS,
     )

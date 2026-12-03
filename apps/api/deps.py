@@ -61,9 +61,7 @@ def get_current_user(
             detail="Session invalidated; please log in again",
         )
 
-    company = db.execute(
-        select(Company).where(Company.id == user.company_id)
-    ).scalar_one_or_none()
+    company = db.execute(select(Company).where(Company.id == user.company_id)).scalar_one_or_none()
     if company is None or company.status != "active":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

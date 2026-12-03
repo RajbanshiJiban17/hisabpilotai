@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -82,7 +83,11 @@ def test_sync_agent_checksum_and_signed_headers(tmp_path: Path) -> None:
     spec = importlib.util.spec_from_file_location("sync_agent_module", agent_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.modules.pop(spec.name, None)
 
     sample = tmp_path / "outstanding.csv"
     sample.write_text("Party,Amount\nA,100.00\n", encoding="utf-8")

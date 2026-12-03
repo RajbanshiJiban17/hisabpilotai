@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, Numeric
 from sqlalchemy.dialects.mysql import BIGINT as MYSQL_BIGINT
@@ -16,10 +17,7 @@ PKIdType = (
     .with_variant(Integer(), "sqlite")
 )
 
-UTCDateTimeType = (
-    DateTime(timezone=True)
-    .with_variant(MYSQL_DATETIME(fsp=6), "mysql")
-)
+UTCDateTimeType = DateTime(timezone=True).with_variant(MYSQL_DATETIME(fsp=6), "mysql")
 
 MoneyType = Numeric(18, 2, asdecimal=True)
 
@@ -38,7 +36,7 @@ def utc_now() -> datetime:
 class Base(DeclarativeBase):
     """Typed declarative base for all HisabPilot AI ORM models."""
 
-    __table_args__ = MYSQL_TABLE_ARGS
+    __table_args__: dict[str, str] | tuple[Any, ...] = MYSQL_TABLE_ARGS
 
 
 class TimestampMixin:

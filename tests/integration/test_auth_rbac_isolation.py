@@ -141,9 +141,10 @@ def test_rbac_matrix_and_security_audit_events(client: TestClient, db_session: S
             "Manager@Hisab2026!",
             [
                 ("GET", "/api/v1/companies/current"),
-                ("PATCH", "/api/v1/companies/current/settings"),
+                ("GET", "/api/v1/companies/current/settings"),
             ],
             [
+                ("PATCH", "/api/v1/companies/current/settings"),
                 ("GET", "/api/v1/users"),
                 ("POST", "/api/v1/users"),
                 ("GET", "/api/v1/audit/events"),

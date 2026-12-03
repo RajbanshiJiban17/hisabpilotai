@@ -67,16 +67,14 @@ def claim_due_notifications(
     return claimed
 
 
-@celery_app.task(name="apps.worker.celery_app.worker_heartbeat")
+@celery_app.task(name="apps.worker.celery_app.worker_heartbeat")  # type: ignore[untyped-decorator]
 def worker_heartbeat() -> dict[str, str]:
     """Periodic liveness & queue-depth heartbeat task."""
     factory = get_session_factory()
     with factory() as db:
         queued_count = len(
             db.execute(
-                select(Notification.id).where(
-                    Notification.status == NotificationStatus.QUEUED
-                )
+                select(Notification.id).where(Notification.status == NotificationStatus.QUEUED)
             )
             .scalars()
             .all()

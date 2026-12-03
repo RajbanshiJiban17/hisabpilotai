@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import MutableMapping
 from contextvars import ContextVar
 from typing import Any
 
@@ -63,16 +64,16 @@ def redact_dict(data: Any) -> Any:
 
 
 def _add_request_id(
-    _logger: Any, _method_name: str, event_dict: dict[str, Any]
-) -> dict[str, Any]:
+    _logger: Any, _method_name: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
     event_dict.setdefault("request_id", request_id_ctx.get())
     return event_dict
 
 
 def _redact_processor(
-    _logger: Any, _method_name: str, event_dict: dict[str, Any]
-) -> dict[str, Any]:
-    result: dict[str, Any] = redact_dict(event_dict)
+    _logger: Any, _method_name: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    result: dict[str, Any] = redact_dict(dict(event_dict))
     return result
 
 

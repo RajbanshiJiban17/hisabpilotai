@@ -262,9 +262,7 @@ def seed_demo_data(db: Session) -> Company:
                 )
             )
 
-    existing_holiday = db.execute(
-        select(Holiday).where(Holiday.company_id == company.id)
-    ).first()
+    existing_holiday = db.execute(select(Holiday).where(Holiday.company_id == company.id)).first()
     if existing_holiday is None:
         from datetime import date
 

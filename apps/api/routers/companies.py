@@ -28,9 +28,7 @@ def get_current_company(
     current_user: Annotated[User, Depends(require_permission(Permission.SETTINGS_READ))],
     db: Annotated[Session, Depends(get_db)],
 ) -> CompanyOut:
-    company = db.execute(
-        select(Company).where(Company.id == current_user.company_id)
-    ).scalar_one()
+    company = db.execute(select(Company).where(Company.id == current_user.company_id)).scalar_one()
     return CompanyOut.model_validate(company)
 
 

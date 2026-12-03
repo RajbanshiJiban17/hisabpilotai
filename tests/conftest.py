@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 import shared.db.models  # noqa: F401
 from apps.api.main import create_app
-from apps.api.rate_limit import get_rate_limiter
+from apps.api.rate_limit import RateLimiter, get_rate_limiter
 from shared.db.base import Base
 from shared.db.session import get_db
 
@@ -57,13 +57,14 @@ def db_session(tmp_path: Path) -> Generator[Session, None, None]:
 
 @pytest.fixture()
 def client_factory(db_session: Session) -> Generator[Callable[[], TestClient], None, None]:
-    get_rate_limiter().reset_in_memory()
+    test_limiter = RateLimiter(enable_redis=False)
     app = create_app()
 
     def _override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_rate_limiter] = lambda: test_limiter
     created: list[TestClient] = []
 
     def _make_client() -> TestClient:

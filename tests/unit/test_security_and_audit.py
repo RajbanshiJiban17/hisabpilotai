@@ -170,8 +170,7 @@ def test_audit_chain_integrity_and_tamper_detection(db_session: Session) -> None
     # Simulate direct DB tampering on seq=1
     db_session.execute(
         text(
-            "UPDATE audit_events SET action = 'tampered.action' "
-            "WHERE seq = 1 AND company_id = :cid"
+            "UPDATE audit_events SET action = 'tampered.action' WHERE seq = 1 AND company_id = :cid"
         ),
         {"cid": company.id},
     )

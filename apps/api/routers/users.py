@@ -27,9 +27,7 @@ def list_users(
 ) -> list[UserOut]:
     users = (
         db.execute(
-            select(User)
-            .where(User.company_id == current_user.company_id)
-            .order_by(User.id.asc())
+            select(User).where(User.company_id == current_user.company_id).order_by(User.id.asc())
         )
         .scalars()
         .all()

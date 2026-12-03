@@ -23,13 +23,16 @@ class RateLimitResult:
 class RateLimiter:
     """Fixed-window counter rate limiter backed by Redis (with thread-safe fallback)."""
 
-    def __init__(self, redis_url: str | None = None) -> None:
+    def __init__(self, redis_url: str | None = None, *, enable_redis: bool = True) -> None:
         self._redis_url = redis_url or get_settings().redis_url
-        self._redis: Redis | None = None
+        self._enable_redis = enable_redis
+        self._redis: Redis[str] | None = None
         self._lock = threading.Lock()
         self._mem_buckets: dict[str, tuple[int, float]] = defaultdict(lambda: (0, 0.0))
 
-    def _get_redis(self) -> Redis:
+    def _get_redis(self) -> Redis[str] | None:
+        if not self._enable_redis:
+            return None
         if self._redis is None:
             self._redis = Redis.from_url(
                 self._redis_url,
@@ -44,6 +47,8 @@ class RateLimiter:
         redis_key = f"ratelimit:{key}:{bucket}"
         try:
             client = self._get_redis()
+            if client is None:
+                raise RedisError("Redis disabled")
             pipe = client.pipeline()
             pipe.incr(redis_key)
             pipe.expire(redis_key, window_seconds + 5)
