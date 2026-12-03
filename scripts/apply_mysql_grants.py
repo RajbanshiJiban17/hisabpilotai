@@ -13,6 +13,8 @@ import re
 
 from sqlalchemy import create_engine, text
 
+from shared.config import get_settings
+
 SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -60,11 +62,10 @@ def apply_least_privilege_grants(
                 )
             conn.execute(text(grant_sql))
 
-        conn.execute(text("FLUSH PRIVILEGES"))
-
 
 def main() -> None:
-    url = os.environ["MIGRATION_DATABASE_URL"]
+    settings = get_settings()
+    url = os.environ.get("MIGRATION_DATABASE_URL") or settings.migration_database_url
     db_name = os.environ.get("MYSQL_DATABASE", "hisabpilot")
     app_user = os.environ.get("MYSQL_APP_USER", "hisabpilot_app")
     apply_least_privilege_grants(url, db_name, app_user)
