@@ -33,6 +33,7 @@ ps:
 
 migrate:
 	$(COMPOSE) exec -T api alembic upgrade head
+	$(COMPOSE) exec -T api python -m scripts.apply_mysql_grants
 
 rollback:
 	$(COMPOSE) exec -T api alembic downgrade -1
