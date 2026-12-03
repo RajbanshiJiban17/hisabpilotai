@@ -1,1 +1,63 @@
+"""Export all ORM models so Alembic and SQLAlchemy register every table."""
 
+from shared.db.models.core import (
+    AuditChainHead,
+    AuditEvent,
+    Company,
+    Holiday,
+    ProviderCredential,
+    RefreshToken,
+    SystemJob,
+    SystemSetting,
+    User,
+)
+from shared.db.models.notifications import (
+    ApprovalTask,
+    DeliveryEvent,
+    ExceptionRecord,
+    MessageTemplate,
+    Notification,
+    Policy,
+    PolicyDecision,
+)
+from shared.db.models.receivables import (
+    Adjustment,
+    ColumnMapping,
+    DoNotContact,
+    ImportJob,
+    ImportRowIssue,
+    Invoice,
+    Party,
+    PartyContact,
+    Payment,
+    PaymentAllocation,
+)
+
+__all__ = [
+    "Adjustment",
+    "ApprovalTask",
+    "AuditChainHead",
+    "AuditEvent",
+    "ColumnMapping",
+    "Company",
+    "DeliveryEvent",
+    "DoNotContact",
+    "ExceptionRecord",
+    "Holiday",
+    "ImportJob",
+    "ImportRowIssue",
+    "Invoice",
+    "MessageTemplate",
+    "Notification",
+    "Party",
+    "PartyContact",
+    "Payment",
+    "PaymentAllocation",
+    "Policy",
+    "PolicyDecision",
+    "ProviderCredential",
+    "RefreshToken",
+    "SystemJob",
+    "SystemSetting",
+    "User",
+]
