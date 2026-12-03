@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -229,7 +231,9 @@ def test_rbac_matrix_and_security_audit_events(client: TestClient, db_session: S
 
 
 def test_forced_logout_on_deactivation_and_cross_company_isolation(
-    client: TestClient, db_session: Session
+    client: TestClient,
+    client_factory: Callable[[], TestClient],
+    db_session: Session,
 ) -> None:
     company_a = seed_demo_data(db_session)
 
@@ -278,7 +282,7 @@ def test_forced_logout_on_deactivation_and_cross_company_isolation(
         )
     ).scalar_one()
 
-    staff_client = TestClient(client.app)
+    staff_client = client_factory()
     _login(staff_client, "staff@himalayan.example.com", "Staff@Hisab2026!")
     assert staff_client.get("/api/v1/auth/me").status_code == 200
 

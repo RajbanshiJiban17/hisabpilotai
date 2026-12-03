@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 
 import pytest
@@ -56,7 +56,7 @@ def db_session(tmp_path: Path) -> Generator[Session, None, None]:
 
 
 @pytest.fixture()
-def client(db_session: Session) -> Generator[TestClient, None, None]:
+def client_factory(db_session: Session) -> Generator[Callable[[], TestClient], None, None]:
     get_rate_limiter().reset_in_memory()
     app = create_app()
 
@@ -64,6 +64,22 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
+    created: list[TestClient] = []
+
+    def _make_client() -> TestClient:
+        c = TestClient(app)
+        c.__enter__()
+        created.append(c)
+        return c
+
+    try:
+        yield _make_client
+    finally:
+        for c in created:
+            c.__exit__(None, None, None)
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client(client_factory: Callable[[], TestClient]) -> TestClient:
+    return client_factory()
