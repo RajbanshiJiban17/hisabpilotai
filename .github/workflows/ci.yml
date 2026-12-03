@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-quality:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_password
+          MYSQL_DATABASE: hisabpilot_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot_ci_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Ruff lint & format check
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Mypy strict type-check
+        run: mypy --strict apps/api apps/worker apps/sync-agent services shared scripts
+      - name: Bandit security scan
+        run: bandit -c pyproject.toml -r apps/api apps/worker apps/sync-agent services shared
+      - name: Pip audit dependency scan
+        run: pip-audit
+      - name: Run Alembic upgrade/downgrade & Pytest
+        env:
+          DATABASE_URL: mysql+pymysql://root:root_ci_password@127.0.0.1:3306/hisabpilot_test?charset=utf8mb4
+          MIGRATION_DATABASE_URL: mysql+pymysql://root:root_ci_password@127.0.0.1:3306/hisabpilot_test?charset=utf8mb4
+          REDIS_URL: redis://127.0.0.1:6379/0
+          JWT_SECRET_KEY: ci-jwt-secret-key-at-least-32-bytes-long-123456
+          CSRF_SECRET_KEY: ci-csrf-secret-key-at-least-32-bytes-long-123456
+          CREDENTIAL_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          pytest --cov=apps --cov=services --cov=shared --cov-report=term-missing
+
+  frontend-quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/dashboard/package-lock.json
+      - name: Install Node dependencies
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript strict check
+        run: npx tsc --noEmit
+      - name: Production build
+        run: npm run build
+      - name: NPM audit
+        run: npm audit --audit-level=high
