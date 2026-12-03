@@ -1,0 +1,22 @@
+[Unit]
+Description=HisabPilot AI Local BUSY Sync Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hisabpilot
+Group=hisabpilot
+WorkingDirectory=/opt/hisabpilot-ai
+EnvironmentFile=/opt/hisabpilot-ai/.env
+ExecStart=/opt/hisabpilot-ai/.venv/bin/python /opt/hisabpilot-ai/apps/sync-agent/agent.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/hisabpilot-ai/exports/archive
+ReadOnlyPaths=/opt/hisabpilot-ai/exports/incoming
+
+[Install]
+WantedBy=multi-user.target

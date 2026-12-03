@@ -1,0 +1,74 @@
+{
+  "app": {
+    "name": "HisabPilot AI",
+    "subtitle": "Receivables & Reminder Control Center"
+  },
+  "banner": {
+    "dataMode": "DATA MODE",
+    "sendMode": "SEND MODE",
+    "goLiveApproved": "Go-Live Approved",
+    "goLivePending": "Go-Live Locked (Pilot Safe)"
+  },
+  "nav": {
+    "overview": "Overview",
+    "parties": "Parties",
+    "invoices": "Invoices",
+    "payments": "Payments",
+    "imports": "BUSY Imports",
+    "approvals": "Approval Centre",
+    "exceptions": "Exceptions",
+    "notifications": "Reminders",
+    "reports": "Reports",
+    "users": "Users & Roles",
+    "audit": "Audit Trail",
+    "settings": "Settings"
+  },
+  "auth": {
+    "signInTitle": "Sign in to HisabPilot AI",
+    "signInSubtitle": "Local-first BUSY receivables & policy-driven reminder platform",
+    "email": "Email address",
+    "password": "Password",
+    "signInButton": "Sign In",
+    "signingIn": "Signing in...",
+    "logout": "Logout",
+    "invalidCredentials": "Invalid email or password"
+  },
+  "common": {
+    "light": "Light",
+    "dark": "Dark",
+    "language": "नेपाली",
+    "loading": "Loading...",
+    "role": "Role",
+    "status": "Status",
+    "active": "Active",
+    "inactive": "Inactive"
+  },
+  "overview": {
+    "welcome": "Operational Workspace",
+    "foundationReady": "Day 1 Foundation Active",
+    "foundationDesc": "MySQL 8 schema, argon2id auth, RBAC, hash-chained audit trail, and safety mode controls are online.",
+    "timezone": "Timezone",
+    "currency": "Currency"
+  },
+  "users": {
+    "title": "User & Role Management",
+    "createUser": "Create User",
+    "fullName": "Full Name",
+    "email": "Email",
+    "role": "Role",
+    "password": "Password",
+    "submit": "Add User"
+  },
+  "audit": {
+    "title": "Tamper-Evident Audit Trail",
+    "verifyChain": "Verify Hash Chain",
+    "chainValid": "Hash chain verified",
+    "chainInvalid": "Integrity error detected",
+    "seq": "Seq",
+    "action": "Action",
+    "actor": "Actor Role",
+    "entity": "Entity",
+    "hash": "Row Hash",
+    "time": "UTC Time"
+  }
+}

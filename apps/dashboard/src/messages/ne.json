@@ -1,0 +1,74 @@
+{
+  "app": {
+    "name": "हिसाबपाइलट AI",
+    "subtitle": "बक्यौता र ग्राहक स्मरणपत्र नियन्त्रण प्रणाली"
+  },
+  "banner": {
+    "dataMode": "डेटा मोड",
+    "sendMode": "पठाउने मोड",
+    "goLiveApproved": "लाइभ स्वीकृत",
+    "goLivePending": "लाइभ सुरक्षित लक"
+  },
+  "nav": {
+    "overview": "सारांश",
+    "parties": "पार्टी / ग्राहक",
+    "invoices": "बिल / इनभ्वाइस",
+    "payments": "भुक्तानी मिलान",
+    "imports": "BUSY आयात",
+    "approvals": "स्वीकृति केन्द्र",
+    "exceptions": "अपवाद सूची",
+    "notifications": "स्मरणपत्र",
+    "reports": "रिपोर्टहरू",
+    "users": "प्रयोगकर्ता र भूमिका",
+    "audit": "अडिट अभिलेख",
+    "settings": "सेटिङ्स"
+  },
+  "auth": {
+    "signInTitle": "हिसाबपाइलट AI मा लगइन गर्नुहोस्",
+    "signInSubtitle": "BUSY बक्यौता तथा नीति-आधारित स्मरणपत्र प्रणाली",
+    "email": "इमेल ठेगाना",
+    "password": "पासवर्ड",
+    "signInButton": "लगइन गर्नुहोस्",
+    "signingIn": "लगइन हुँदैछ...",
+    "logout": "लगआउट",
+    "invalidCredentials": "इमेल वा पासवर्ड मिलेन"
+  },
+  "common": {
+    "light": "लाइट",
+    "dark": "डार्क",
+    "language": "English",
+    "loading": "लोड हुँदैछ...",
+    "role": "भूमिका",
+    "status": "स्थिति",
+    "active": "सक्रिय",
+    "inactive": "निष्क्रिय"
+  },
+  "overview": {
+    "welcome": "कार्यक्षेत्र",
+    "foundationReady": "दिन १ आधार प्रणाली सक्रिय",
+    "foundationDesc": "MySQL 8 डेटाबेस, सुरक्षित लगइन, भूमिका नियन्त्रण र ह्यास-चेन अडिट अभिलेख तयार छ।",
+    "timezone": "समय क्षेत्र",
+    "currency": "मुद्रा"
+  },
+  "users": {
+    "title": "प्रयोगकर्ता र भूमिका व्यवस्थापन",
+    "createUser": "नयाँ प्रयोगकर्ता थप्नुहोस्",
+    "fullName": "पूरा नाम",
+    "email": "इमेल",
+    "role": "भूमिका",
+    "password": "पासवर्ड",
+    "submit": "थप्नुहोस्"
+  },
+  "audit": {
+    "title": "सुरक्षित अडिट अभिलेख",
+    "verifyChain": "ह्यास चेन जाँच गर्नुहोस्",
+    "chainValid": "ह्यास चेन सुरक्षित छ",
+    "chainInvalid": "अभिलेखमा त्रुटि भेटियो",
+    "seq": "क्रम",
+    "action": "कार्य",
+    "actor": "भूमिका",
+    "entity": "विषय",
+    "hash": "ह्यास",
+    "time": "समय"
+  }
+}
