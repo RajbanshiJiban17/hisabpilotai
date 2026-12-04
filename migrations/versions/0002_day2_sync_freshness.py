@@ -23,7 +23,9 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.add_column(
         "system_settings",
-        sa.Column("expected_sync_time", sa.String(length=5), nullable=False, server_default="02:00"),
+        sa.Column(
+            "expected_sync_time", sa.String(length=5), nullable=False, server_default="02:00"
+        ),
     )
     op.add_column(
         "system_settings",

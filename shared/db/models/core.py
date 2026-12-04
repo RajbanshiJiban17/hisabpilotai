@@ -142,9 +142,7 @@ class SystemSetting(Base, TenantMixin, TimestampMixin):
     last_successful_import_at: Mapped[datetime | None] = mapped_column(
         UTCDateTimeType, nullable=True
     )
-    last_agent_heartbeat_at: Mapped[datetime | None] = mapped_column(
-        UTCDateTimeType, nullable=True
-    )
+    last_agent_heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     is_data_stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     company: Mapped[Company] = relationship(back_populates="system_setting")

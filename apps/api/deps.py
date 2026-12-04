@@ -9,10 +9,11 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from shared.db.models.core import Company, User
+from shared.db.models.core import Company, SystemSetting, User
 from shared.db.session import get_db
 from shared.security.audit import AuditService
 from shared.security.csrf import verify_csrf_token
+from shared.security.encryption import decrypt_secret, verify_agent_signature
 from shared.security.rbac import Permission, role_has_permission
 from shared.security.tokens import AccessTokenClaims, decode_access_token
 
@@ -110,3 +111,54 @@ def require_permission(permission: Permission) -> Callable[..., User]:
         return current_user
 
     return _dependency
+
+
+async def verify_sync_agent(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+) -> SystemSetting:
+    """Authenticate local sync agent via per-installation key ID + HMAC-SHA256 signature."""
+    key_id = request.headers.get("X-Agent-Key-Id")
+    timestamp = request.headers.get("X-Agent-Timestamp")
+    signature = request.headers.get("X-Agent-Signature")
+    if not key_id or not timestamp or not signature:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing sync agent authentication headers",
+        )
+
+    setting = db.execute(
+        select(SystemSetting).where(SystemSetting.sync_agent_key_id == key_id)
+    ).scalar_one_or_none()
+    if setting is None or not setting.sync_agent_hmac_secret_enc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unknown sync agent key",
+        )
+
+    secret = decrypt_secret(setting.sync_agent_hmac_secret_enc)
+    body_bytes = await request.body()
+    if not verify_agent_signature(
+        secret=secret,
+        method=request.method,
+        path=request.url.path,
+        timestamp=timestamp,
+        body_bytes=body_bytes,
+        provided_signature=signature,
+    ):
+        AuditService.record_event(
+            db,
+            company_id=setting.company_id,
+            actor_user_id=None,
+            actor_role="sync_agent",
+            action="security.agent_signature_invalid",
+            entity_type="system_setting",
+            entity_id=setting.id,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired sync agent signature",
+        )
+
+    return setting

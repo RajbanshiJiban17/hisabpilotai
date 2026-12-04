@@ -321,8 +321,9 @@ def process_import_job(
         return job
 
     except (RowParseError, ImportSecurityError) as fatal_err:
+        err_code = fatal_err.issue_code if isinstance(fatal_err, RowParseError) else fatal_err.code
         job.status = ImportStatus.FAILED
-        job.error_summary = f"{fatal_err.issue_code if isinstance(fatal_err, RowParseError) else fatal_err.code}: {fatal_err}"
+        job.error_summary = f"{err_code}: {fatal_err}"
         job.finished_at = datetime.now(UTC)
         _ensure_open_exception(
             db,
