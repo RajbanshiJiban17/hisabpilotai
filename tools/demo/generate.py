@@ -145,7 +145,9 @@ def generate_demo_dataset(
             name = f"{prefix} {suffix} {idx}"
         credit_limit = Decimal(rng.choice([50000, 100000, 250000, 500000, 1000000]))
         status = "Inactive" if idx == num_parties else "Active"
-        parties.append(GeneratedParty(code=code, name=name, credit_limit=credit_limit, status=status))
+        parties.append(
+            GeneratedParty(code=code, name=name, credit_limit=credit_limit, status=status)
+        )
 
     # 1. party_master.xlsx
     party_headers = ["Party Code", "Party Name", "Credit Limit", "Status"]
@@ -167,9 +169,7 @@ def generate_demo_dataset(
     ]
     contact_rows: list[list[object]] = []
     for idx, p in enumerate(parties, start=1):
-        person = (
-            f"{rng.choice(CONTACT_FIRST_NAMES)} {rng.choice(CONTACT_LAST_NAMES)}"  # noqa: S311
-        )
+        person = f"{rng.choice(CONTACT_FIRST_NAMES)} {rng.choice(CONTACT_LAST_NAMES)}"
         prefix = rng.choice(["984", "985", "980", "981", "974", "976", "961"])
         tail = f"{rng.randint(1000000, 9999999)}"
         mobile = f"+977{prefix}{tail}" if idx % 3 == 0 else f"{prefix}{tail}"
@@ -229,7 +229,6 @@ def generate_demo_dataset(
             ref = f"REF-{vch_seq:05d}"
 
             # Edge cases
-            due_str = due_dt.strftime("%Y-%m-%d")
             if p_idx == 3 and k == 0:
                 # Invoice without due date (do not guess)
                 due_dt = None
@@ -237,6 +236,10 @@ def generate_demo_dataset(
             elif k % 3 == 1 and due_dt is not None:
                 # Mix date formats (DD/MM/YYYY and DD-MM-YYYY) like real BUSY exports
                 due_str = due_dt.strftime("%d/%m/%Y")
+            elif due_dt is not None:
+                due_str = due_dt.strftime("%Y-%m-%d")
+            else:
+                due_str = ""
 
             if p_idx == 4 and k == 0:
                 # Disputed invoice
@@ -301,10 +304,19 @@ def generate_demo_dataset(
             # Edge case: advance payment (no invoice yet)
             p = parties[12]
             rcpt_rows.append(
-                [p.code, p.name, rkey, base_date.strftime("%Y-%m-%d"), "50000.00", "ADVANCE-DEPOSIT"]
+                [
+                    p.code,
+                    p.name,
+                    rkey,
+                    base_date.strftime("%Y-%m-%d"),
+                    "50000.00",
+                    "ADVANCE-DEPOSIT",
+                ]
             )
         else:
-            p, _, inv_no, inv_date, bill_amt, _ = created_invoices[(r_idx * 2) % len(created_invoices)]
+            p, _, inv_no, inv_date, bill_amt, _ = created_invoices[
+                (r_idx * 2) % len(created_invoices)
+            ]
             amt = (bill_amt * Decimal("0.50")).quantize(Decimal("0.01"))
             r_date = (inv_date + timedelta(days=rng.randint(1, 12))).strftime("%Y-%m-%d")
             rcpt_rows.append([p.code, p.name, rkey, r_date, _money_str(amt), inv_no])

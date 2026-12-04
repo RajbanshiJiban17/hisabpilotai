@@ -72,7 +72,7 @@ mypy_path = "."
 exclude = ["apps/dashboard", "node_modules", ".venv"]
 
 [[tool.mypy.overrides]]
-module = ["celery", "celery.*"]
+module = ["celery", "celery.*", "openpyxl", "openpyxl.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
