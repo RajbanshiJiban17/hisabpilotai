@@ -11,7 +11,7 @@ import {
   type FreshnessStatusRecord,
   type ImportJobRecord,
 } from "@/lib/api";
-import { ROLE_LABELS } from "@/lib/rbac";
+import { getNavItemsForRole, ROLE_LABELS, type NavKey } from "@/lib/rbac";
 
 const IMPORT_VIEW_ROLES = new Set([
   "owner_admin",
@@ -19,8 +19,20 @@ const IMPORT_VIEW_ROLES = new Set([
   "accounts_staff",
 ]);
 
+const MODULE_SCHEDULE: Partial<Record<NavKey, string>> = {
+  parties: "Day 3",
+  invoices: "Day 3",
+  payments: "Day 3",
+  exceptions: "Day 4",
+  settings: "Day 4",
+  approvals: "Day 5",
+  notifications: "Day 5",
+  reports: "Day 7",
+};
+
 export default function OverviewPage() {
   const t = useTranslations("overview");
+  const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const tImports = useTranslations("imports");
 
@@ -48,6 +60,9 @@ export default function OverviewPage() {
   const totalAccepted = jobs.reduce((sum, job) => sum + job.accepted_rows, 0);
   const totalQuarantined = jobs.reduce((sum, job) => sum + job.quarantined_rows, 0);
   const recentJobs = jobs.slice(0, 5);
+  const roleNavItems = getNavItemsForRole(data.user.role).filter(
+    (item) => item.key !== "overview",
+  );
 
   return (
     <div className="space-y-6">
@@ -73,6 +88,45 @@ export default function OverviewPage() {
             <div className="text-xs text-muted-foreground">{t("currency")}</div>
             <div className="mt-1 font-semibold">{data.user.currency}</div>
           </div>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-6">
+        <h2 className="text-base font-semibold">{t("roleFeaturesTitle")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{t("roleFeaturesDesc")}</p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {roleNavItems.map((item) => {
+            const scheduled = MODULE_SCHEDULE[item.key];
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                className="flex flex-col justify-between rounded-lg border border-border bg-background p-4 transition-colors hover:border-primary/60 hover:bg-muted/40"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm">{tNav(item.key)}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        scheduled
+                          ? "bg-amber-500/15 text-amber-500"
+                          : "bg-emerald-500/15 text-emerald-500"
+                      }`}
+                    >
+                      {scheduled ?? t("statusLive")}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {t(`featureDesc.${item.key}`)}
+                  </p>
+                </div>
+                <div className="mt-3 text-xs font-medium text-primary">
+                  {t("openModule")} →
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </div>
 
@@ -142,11 +196,15 @@ export default function OverviewPage() {
               ) : (
                 <div className="mt-2 divide-y divide-border rounded-lg border border-border bg-background">
                   {recentJobs.map((job) => (
-                    <div
+                    <Link
                       key={job.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
+                      href={`/imports?job=${job.id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm transition-colors hover:bg-muted/40"
                     >
                       <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          #{job.id}
+                        </span>
                         <span className="font-medium">{job.source_file}</span>
                         <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                           {job.dataset_type}
@@ -161,7 +219,7 @@ export default function OverviewPage() {
                         )}
                         <span className="font-medium text-foreground">{job.status}</span>
                       </div>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               )}

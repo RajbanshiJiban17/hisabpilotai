@@ -59,7 +59,31 @@
     "recentImports": "Recent Import Batches",
     "noImportsYet": "No BUSY files imported yet. Upload exports from the BUSY Imports tab.",
     "day3Note": "Parties, Invoices, and Payments ledger views will be enabled on Day 3. All imported batches and row-level quarantine details are available in BUSY Imports.",
-    "importsRestricted": "Import job management is restricted to Owner/Admin and Accounts roles."
+    "importsRestricted": "Import job management is restricted to Owner/Admin and Accounts roles.",
+    "roleFeaturesTitle": "Available Features for Your Role",
+    "roleFeaturesDesc": "Features shown below depend on your assigned role. Click any card to open that module.",
+    "statusLive": "Live",
+    "openModule": "Open",
+    "featureDesc": {
+      "overview": "Workspace summary, role modules, and sync status",
+      "parties": "Customer master, phone/WhatsApp contacts, and credit profiles (Day 3)",
+      "invoices": "Receivables ledger, overdue aging buckets, and invoice statuses (Day 3)",
+      "payments": "Receipt matching engine, credit notes, and adjustments (Day 3)",
+      "imports": "Manual BUSY upload, column mapping preview, sync freshness, and quarantine",
+      "approvals": "High-risk reminder and escalation approval queue (Day 5)",
+      "exceptions": "Quarantined rows, missing contacts, and anomaly resolution (Day 4)",
+      "notifications": "WhatsApp, SMS, and Email reminder logs (Day 5)",
+      "reports": "Daily digest, DSO, and weekly collection reports (Day 7)",
+      "users": "Manage company users, 5-role RBAC, and account status",
+      "audit": "Verify tamper-evident hash-chained audit logs",
+      "settings": "Company credit policies, holidays, and provider settings (Day 4)"
+    }
+  },
+  "placeholder": {
+    "roleAccess": "Signed in as",
+    "viewImports": "Open BUSY Imports",
+    "backOverview": "Back to Overview",
+    "dataReadyNote": "Day 2 BUSY import jobs and row quarantine records are already live under BUSY Imports; this dedicated module view is scheduled for"
   },
   "users": {
     "title": "User & Role Management",

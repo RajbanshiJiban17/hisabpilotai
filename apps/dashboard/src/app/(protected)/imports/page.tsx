@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -36,6 +36,16 @@ export default function ImportsPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [preview, setPreview] = useState<MappingPreviewResult | null>(null);
+
+  useEffect(() => {
+    const jobParam = new URLSearchParams(window.location.search).get("job");
+    if (jobParam) {
+      const parsed = Number.parseInt(jobParam, 10);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        setSelectedJobId(parsed);
+      }
+    }
+  }, []);
 
   const { data: freshness } = useQuery<FreshnessStatusRecord, ApiError>({
     queryKey: ["imports", "freshness"],
