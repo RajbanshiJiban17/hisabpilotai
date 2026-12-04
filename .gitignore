@@ -30,6 +30,10 @@ npm-debug.log*
 backups/
 exports/incoming/*
 exports/archive/*
+exports/demo/*.csv
+exports/demo/*.xlsx
+exports/demo/day2/
+exports/demo/bad_files/
 !exports/demo/.gitkeep
 
 # OS / IDE
