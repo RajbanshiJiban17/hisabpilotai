@@ -179,7 +179,7 @@ def _send_signed_request(
     files: dict[str, tuple[str, bytes, str]] | None = None,
 ) -> httpx.Response:
     req = client.build_request(method, url, json=json_body, data=data, files=files)
-    raw_body = req.content
+    raw_body = req.read()
     parsed_path = urlparse(str(req.url)).path
     headers = build_signed_headers(
         config=config,
