@@ -70,5 +70,18 @@
     "entity": "Entity",
     "hash": "Row Hash",
     "time": "UTC Time"
+  },
+  "imports": {
+    "title": "BUSY Data Imports & Mapping Manager",
+    "freshness": "Sync Freshness",
+    "stale": "Stale Data",
+    "fresh": "Data Fresh",
+    "uploadTitle": "Manual BUSY Export Upload",
+    "previewBtn": "Preview & Validate",
+    "uploadBtn": "Upload & Process",
+    "mappingsTitle": "Column Mappings",
+    "assumedBadge": "ASSUMED - verify with real export",
+    "jobsTitle": "Import Job History",
+    "issuesTitle": "Row Quarantine & Issues"
   }
 }

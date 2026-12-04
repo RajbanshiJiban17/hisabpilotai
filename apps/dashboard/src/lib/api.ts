@@ -71,6 +71,80 @@ export interface AuditVerifyResult {
   reason: string | null;
 }
 
+export type DatasetType = "party" | "invoice" | "receipt" | "adjustment" | "contact";
+
+export interface ImportJobRecord {
+  id: number;
+  company_id: number;
+  source_file: string;
+  file_checksum: string;
+  dataset_type: DatasetType;
+  mapping_version: number;
+  total_rows: number;
+  accepted_rows: number;
+  rejected_rows: number;
+  quarantined_rows: number;
+  status: string;
+  error_summary: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface ImportRowIssueRecord {
+  id: number;
+  import_job_id: number;
+  row_number: number;
+  issue_code: string;
+  details: string;
+  raw_row_json: Record<string, unknown> | null;
+  resolution_status: string;
+  created_at: string;
+}
+
+export interface ImportJobDetailRecord extends ImportJobRecord {
+  issues: ImportRowIssueRecord[];
+}
+
+export interface ImportUploadResponse {
+  job: ImportJobRecord;
+  duplicate_detected: boolean;
+}
+
+export interface ColumnMappingRecord {
+  id: number;
+  company_id: number;
+  dataset_type: DatasetType;
+  version: number;
+  is_active: boolean;
+  is_assumed_default: boolean;
+  notes: string | null;
+  mapping_json: Record<string, string>;
+  created_at: string;
+}
+
+export interface MappingPreviewResult {
+  valid: boolean;
+  detected_headers: string[];
+  missing_columns: string[];
+  sample_rows_checked: number;
+  sample_valid_count: number;
+  sample_issues: Array<{ row_number: number; issue_code: string; details: string }>;
+}
+
+export interface FreshnessStatusRecord {
+  company_id: number;
+  is_stale: boolean;
+  reason: string;
+  timezone: string;
+  expected_sync_time: string;
+  stale_after_hours: number;
+  last_successful_import_at: string | null;
+  last_agent_heartbeat_at: string | null;
+  next_scheduled_sync_at: string;
+  hours_since_last_sync: number | null;
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const parts = document.cookie.split("; ");
