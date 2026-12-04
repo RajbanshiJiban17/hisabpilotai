@@ -1,5 +1,6 @@
 {
 	local_certs
+	auto_https disable_redirects
 }
 
 :80, https://localhost {
