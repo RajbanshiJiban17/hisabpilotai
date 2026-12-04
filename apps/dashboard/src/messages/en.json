@@ -48,7 +48,18 @@
     "foundationReady": "Day 1 Foundation Active",
     "foundationDesc": "MySQL 8 schema, argon2id auth, RBAC, hash-chained audit trail, and safety mode controls are online.",
     "timezone": "Timezone",
-    "currency": "Currency"
+    "currency": "Currency",
+    "syncImportSummary": "Day 2 BUSY Sync & Import Summary",
+    "openImports": "Open BUSY Imports",
+    "importJobs": "Import Jobs",
+    "acceptedRows": "Accepted Rows",
+    "quarantinedRows": "Quarantined Rows",
+    "lastSync": "Last Successful Sync",
+    "noSyncYet": "No sync completed yet",
+    "recentImports": "Recent Import Batches",
+    "noImportsYet": "No BUSY files imported yet. Upload exports from the BUSY Imports tab.",
+    "day3Note": "Parties, Invoices, and Payments ledger views will be enabled on Day 3. All imported batches and row-level quarantine details are available in BUSY Imports.",
+    "importsRestricted": "Import job management is restricted to Owner/Admin and Accounts roles."
   },
   "users": {
     "title": "User & Role Management",

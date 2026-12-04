@@ -1,21 +1,53 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
-import { apiFetch, type AuthStatus } from "@/lib/api";
+import {
+  apiFetch,
+  type AuthStatus,
+  type FreshnessStatusRecord,
+  type ImportJobRecord,
+} from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/rbac";
+
+const IMPORT_VIEW_ROLES = new Set([
+  "owner_admin",
+  "accounts_manager",
+  "accounts_staff",
+]);
 
 export default function OverviewPage() {
   const t = useTranslations("overview");
   const tCommon = useTranslations("common");
+  const tImports = useTranslations("imports");
+
   const { data } = useQuery<AuthStatus>({
     queryKey: ["auth", "me"],
     queryFn: () => apiFetch<AuthStatus>("/auth/me"),
   });
 
+  const canReadImports = Boolean(data && IMPORT_VIEW_ROLES.has(data.user.role));
+
+  const { data: freshness } = useQuery<FreshnessStatusRecord>({
+    queryKey: ["imports", "freshness"],
+    queryFn: () => apiFetch<FreshnessStatusRecord>("/imports/freshness"),
+    enabled: canReadImports,
+  });
+
+  const { data: jobs = [] } = useQuery<ImportJobRecord[]>({
+    queryKey: ["imports", "jobs"],
+    queryFn: () => apiFetch<ImportJobRecord[]>("/imports"),
+    enabled: canReadImports,
+  });
+
   if (!data) return null;
+
+  const totalAccepted = jobs.reduce((sum, job) => sum + job.accepted_rows, 0);
+  const totalQuarantined = jobs.reduce((sum, job) => sum + job.quarantined_rows, 0);
+  const recentJobs = jobs.slice(0, 5);
 
   return (
     <div className="space-y-6">
@@ -42,6 +74,102 @@ export default function OverviewPage() {
             <div className="mt-1 font-semibold">{data.user.currency}</div>
           </div>
         </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h2 className="text-base font-semibold">{t("syncImportSummary")}</h2>
+            {canReadImports && freshness && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                  freshness.is_stale
+                    ? "bg-amber-500/15 text-amber-500"
+                    : "bg-emerald-500/15 text-emerald-500"
+                }`}
+              >
+                {freshness.is_stale ? tImports("stale") : tImports("fresh")}
+              </span>
+            )}
+          </div>
+          {canReadImports && (
+            <Link
+              href="/imports"
+              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+            >
+              {t("openImports")}
+            </Link>
+          )}
+        </div>
+
+        {!canReadImports ? (
+          <p className="mt-3 text-sm text-muted-foreground">{t("importsRestricted")}</p>
+        ) : (
+          <>
+            <div className="mt-4 grid gap-4 sm:grid-cols-4">
+              <div className="rounded-lg border border-border bg-background p-4">
+                <div className="text-xs text-muted-foreground">{t("importJobs")}</div>
+                <div className="mt-1 text-xl font-semibold">{jobs.length}</div>
+              </div>
+              <div className="rounded-lg border border-border bg-background p-4">
+                <div className="text-xs text-muted-foreground">{t("acceptedRows")}</div>
+                <div className="mt-1 text-xl font-semibold text-emerald-500">
+                  {totalAccepted}
+                </div>
+              </div>
+              <div className="rounded-lg border border-border bg-background p-4">
+                <div className="text-xs text-muted-foreground">{t("quarantinedRows")}</div>
+                <div className="mt-1 text-xl font-semibold text-amber-500">
+                  {totalQuarantined}
+                </div>
+              </div>
+              <div className="rounded-lg border border-border bg-background p-4">
+                <div className="text-xs text-muted-foreground">{t("lastSync")}</div>
+                <div className="mt-1 text-xs font-medium">
+                  {freshness?.last_successful_import_at
+                    ? new Date(freshness.last_successful_import_at).toLocaleString()
+                    : t("noSyncYet")}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {t("recentImports")}
+              </div>
+              {recentJobs.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">{t("noImportsYet")}</p>
+              ) : (
+                <div className="mt-2 divide-y divide-border rounded-lg border border-border bg-background">
+                  {recentJobs.map((job) => (
+                    <div
+                      key={job.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{job.source_file}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                          {job.dataset_type}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                        <span>+{job.accepted_rows} accepted</span>
+                        {job.quarantined_rows > 0 && (
+                          <span className="text-amber-500">
+                            {job.quarantined_rows} quarantined
+                          </span>
+                        )}
+                        <span className="font-medium text-foreground">{job.status}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <p className="mt-4 text-xs text-muted-foreground">{t("day3Note")}</p>
+          </>
+        )}
       </div>
     </div>
   );
