@@ -191,6 +191,7 @@ class ImportJob(Base, TenantMixin, TimestampMixin):
         default=ImportStatus.PENDING,
     )
     error_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stored_file_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     created_by: Mapped[int | None] = mapped_column(

@@ -137,6 +137,15 @@ class SystemSetting(Base, TenantMixin, TimestampMixin):
     )
     sync_agent_key_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     sync_agent_hmac_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expected_sync_time: Mapped[str] = mapped_column(String(5), nullable=False, default="02:00")
+    stale_after_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=26)
+    last_successful_import_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTimeType, nullable=True
+    )
+    last_agent_heartbeat_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTimeType, nullable=True
+    )
+    is_data_stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     company: Mapped[Company] = relationship(back_populates="system_setting")
 
