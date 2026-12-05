@@ -145,6 +145,261 @@ export interface FreshnessStatusRecord {
   hours_since_last_sync: number | null;
 }
 
+export interface PartyContactRecord {
+  id: number;
+  company_id: number;
+  party_id: number;
+  contact_name: string | null;
+  phone_e164: string | null;
+  is_mobile_valid: boolean;
+  is_landline: boolean;
+  email: string | null;
+  preferred_channel: string;
+  preferred_language: string;
+  consent_status: string;
+  opted_out: boolean;
+  is_primary: boolean;
+  created_at: string;
+}
+
+export interface DoNotContactRecord {
+  id: number;
+  company_id: number;
+  party_id: number;
+  contact_id: number | null;
+  channel: string;
+  reason: string;
+  review_date: string | null;
+  active: boolean;
+  created_at: string;
+  re_enabled_at: string | null;
+}
+
+export interface PartySummaryRecord {
+  id: number;
+  company_id: number;
+  busy_party_code: string;
+  display_name: string;
+  normalized_name: string;
+  segment: string | null;
+  credit_limit: string;
+  currency: string;
+  is_sensitive: boolean;
+  account_notes: string | null;
+  merged_into_party_id: number | null;
+  status: string;
+  primary_phone: string | null;
+  primary_email: string | null;
+  preferred_channel: string | null;
+  preferred_language: string | null;
+  opted_out: boolean;
+  dnc_active: boolean;
+  open_invoice_count: number;
+  total_outstanding: string;
+  unapplied_credit: string;
+  created_at: string;
+}
+
+export interface PartyMergeReviewRecord {
+  id: number;
+  company_id: number;
+  primary_party_id: number;
+  primary_party_code: string;
+  primary_party_name: string;
+  candidate_party_id: number;
+  candidate_party_code: string;
+  candidate_party_name: string;
+  similarity_score: string;
+  status: string;
+  reviewed_by_user_id: number | null;
+  resolution_reason: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface InvoiceRecord {
+  id: number;
+  company_id: number;
+  party_id: number;
+  party_code: string;
+  party_name: string;
+  busy_voucher_key: string;
+  invoice_number: string;
+  invoice_date: string;
+  due_date: string | null;
+  due_date_missing: boolean;
+  days_overdue: number;
+  aging_bucket: string;
+  invoice_amount: string;
+  busy_pending_amount: string;
+  allocated_amount: string;
+  linked_adjustment_net: string;
+  outstanding_amount: string;
+  currency: string;
+  reference_number: string | null;
+  is_disputed: boolean;
+  dispute_reason: string | null;
+  status: string;
+}
+
+export interface PaymentAllocationRecord {
+  id: number;
+  payment_id: number;
+  invoice_id: number;
+  invoice_number: string;
+  allocated_amount: string;
+  matching_method: string;
+  confidence_level: string;
+  confidence_score: string;
+  notes: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface PaymentRecord {
+  id: number;
+  company_id: number;
+  party_id: number | null;
+  party_code: string | null;
+  party_name: string | null;
+  busy_receipt_key: string;
+  payment_date: string;
+  amount: string;
+  unallocated_amount: string;
+  allocated_amount: string;
+  currency: string;
+  reference: string | null;
+  is_advance: boolean;
+  confidence_level: string | null;
+  reconciliation_notes: string | null;
+  status: string;
+  allocations: PaymentAllocationRecord[];
+}
+
+export interface AdjustmentRecord {
+  id: number;
+  company_id: number;
+  party_id: number;
+  party_code: string;
+  party_name: string;
+  invoice_id: number | null;
+  invoice_number: string | null;
+  adjustment_type: string;
+  amount: string;
+  currency: string;
+  adjustment_date: string;
+  source_reference: string;
+  status: string;
+}
+
+export interface PartyDetailRecord {
+  party: PartySummaryRecord;
+  contacts: PartyContactRecord[];
+  do_not_contacts: DoNotContactRecord[];
+  invoices: InvoiceRecord[];
+  payments: PaymentRecord[];
+  adjustments: AdjustmentRecord[];
+}
+
+export interface ReconcileRunRecord {
+  processed_payments: number;
+  exact_allocations_created: number;
+  matched_count: number;
+  partial_count: number;
+  ambiguous_count: number;
+  unmatched_count: number;
+  advance_count: number;
+  unlinked_adjustments_flagged: number;
+}
+
+export interface ExceptionCommentRecord {
+  id: number;
+  exception_id: number;
+  author_user_id: number | null;
+  author_name: string | null;
+  event_type: string;
+  body: string;
+  created_at: string;
+}
+
+export interface ExceptionItemRecord {
+  id: number;
+  company_id: number;
+  exception_type: string;
+  linked_entity_type: string;
+  linked_entity_id: string;
+  severity: string;
+  owner_user_id: number | null;
+  owner_name: string | null;
+  status: string;
+  details: string | null;
+  resolution_reason: string | null;
+  resolution_notes: string | null;
+  escalated: boolean;
+  escalated_at: string | null;
+  resolved_by_user_id: number | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  comments: ExceptionCommentRecord[];
+}
+
+export interface ReconciliationReportRecord {
+  totals: {
+    as_of_date: string;
+    total_invoices_count: number;
+    gross_invoice_amount: string;
+    busy_exported_pending_amount: string;
+    total_allocations_applied: string;
+    total_linked_credits: string;
+    total_linked_debits: string;
+    computed_net_outstanding: string;
+    variance_vs_busy_pending: string;
+    total_payments_received: string;
+    total_payments_allocated: string;
+    total_unapplied_receipts: string;
+    total_advance_receipts: string;
+    total_unlinked_adjustments: string;
+    reconciliation_balanced: boolean;
+  };
+  party_rows: Array<{
+    party_id: number;
+    busy_party_code: string;
+    display_name: string;
+    invoice_count: number;
+    gross_invoice_amount: string;
+    busy_pending_amount: string;
+    allocated_amount: string;
+    linked_credit_amount: string;
+    linked_debit_amount: string;
+    computed_outstanding: string;
+    unapplied_payment_amount: string;
+    advance_amount: string;
+    variance_vs_busy: string;
+  }>;
+  invoice_rows: Array<{
+    invoice_id: number;
+    busy_voucher_key: string;
+    invoice_number: string;
+    party_id: number;
+    busy_party_code: string;
+    party_name: string;
+    invoice_date: string;
+    due_date: string | null;
+    due_date_missing: boolean;
+    days_overdue: number;
+    aging_bucket: string;
+    invoice_amount: string;
+    busy_pending_amount: string;
+    allocated_amount: string;
+    linked_adjustment_net: string;
+    computed_outstanding: string;
+    variance_vs_busy: string;
+    status: string;
+    is_disputed: boolean;
+  }>;
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const parts = document.cookie.split("; ");

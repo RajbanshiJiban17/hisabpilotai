@@ -20,14 +20,9 @@ const IMPORT_VIEW_ROLES = new Set([
 ]);
 
 const MODULE_SCHEDULE: Partial<Record<NavKey, string>> = {
-  parties: "Day 3",
-  invoices: "Day 3",
-  payments: "Day 3",
-  exceptions: "Day 4",
   settings: "Day 4",
   approvals: "Day 5",
   notifications: "Day 5",
-  reports: "Day 7",
 };
 
 export default function OverviewPage() {
