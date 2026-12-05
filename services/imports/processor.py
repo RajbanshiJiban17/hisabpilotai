@@ -23,6 +23,8 @@ from services.imports.parsers import (
     validate_invoice_number,
 )
 from services.imports.security import ImportSecurityError, validate_and_store_upload
+from services.receivables.parties import compute_name_similarity
+from services.receivables.reconciliation import reconcile_company_payments
 from shared.db.models.core import SystemSetting
 from shared.db.models.enums import (
     AdjustmentStatus,
@@ -36,6 +38,7 @@ from shared.db.models.enums import (
     ImportStatus,
     InvoiceStatus,
     LanguageCode,
+    MergeReviewStatus,
     PartyStatus,
     PaymentStatus,
 )
@@ -48,6 +51,7 @@ from shared.db.models.receivables import (
     Invoice,
     Party,
     PartyContact,
+    PartyMergeReview,
     Payment,
 )
 from shared.schemas.common import normalize_nepal_phone
@@ -294,6 +298,18 @@ def process_import_job(
             else ImportStatus.COMPLETED
         )
 
+        if job.dataset_type in {
+            DatasetType.INVOICE,
+            DatasetType.RECEIPT,
+            DatasetType.ADJUSTMENT,
+        }:
+            reconcile_company_payments(
+                db,
+                company_id=company_id,
+                actor_user_id=actor_user_id,
+                actor_role=actor_role,
+            )
+
         setting = db.execute(
             select(SystemSetting).where(SystemSetting.company_id == company_id)
         ).scalar_one_or_none()
@@ -467,6 +483,26 @@ def _upsert_party_row(
 
         for other in existing_parties:
             if are_party_names_similar(name, other.display_name):
+                p_low, p_high = (
+                    (other.id, party.id) if other.id < party.id else (party.id, other.id)
+                )
+                existing_pair = db.execute(
+                    select(PartyMergeReview).where(
+                        PartyMergeReview.company_id == company_id,
+                        PartyMergeReview.primary_party_id == p_low,
+                        PartyMergeReview.candidate_party_id == p_high,
+                    )
+                ).scalar_one_or_none()
+                if existing_pair is None:
+                    db.add(
+                        PartyMergeReview(
+                            company_id=company_id,
+                            primary_party_id=p_low,
+                            candidate_party_id=p_high,
+                            similarity_score=compute_name_similarity(other.display_name, name),
+                            status=MergeReviewStatus.PENDING,
+                        )
+                    )
                 _ensure_open_exception(
                     db,
                     company_id=company_id,
@@ -712,9 +748,12 @@ def _upsert_invoice_row(
             due_date=due_date,
             due_date_missing=due_missing,
             invoice_amount=inv_amt,
+            busy_pending_amount=out_amt,
             outstanding_amount=out_amt,
             reference_number=ref,
             is_disputed=is_disputed,
+            dispute_reason="Imported with DISPUTED reference" if is_disputed else None,
+            disputed_at=datetime.now(UTC) if is_disputed else None,
             status=inv_status,
             last_import_job_id=job.id,
         )
@@ -728,6 +767,7 @@ def _upsert_invoice_row(
                 "to": str(out_amt),
             }
             invoice.outstanding_amount = out_amt
+        invoice.busy_pending_amount = out_amt
         if invoice.due_date != due_date:
             changed["due_date"] = {
                 "from": str(invoice.due_date),
@@ -739,6 +779,9 @@ def _upsert_invoice_row(
             changed["status"] = {"from": invoice.status.value, "to": inv_status.value}
             invoice.status = inv_status
         invoice.is_disputed = is_disputed
+        if is_disputed and not invoice.dispute_reason:
+            invoice.dispute_reason = "Imported with DISPUTED reference"
+            invoice.disputed_at = datetime.now(UTC)
         invoice.reference_number = ref
         invoice.last_import_job_id = job.id
 
@@ -753,6 +796,17 @@ def _upsert_invoice_row(
                 entity_id=invoice.id,
                 after=changed,
             )
+
+    if is_disputed:
+        _ensure_open_exception(
+            db,
+            company_id=company_id,
+            exception_type=ExceptionType.DISPUTED_BALANCE,
+            linked_entity_type="invoice",
+            linked_entity_id=str(invoice.id),
+            severity=ExceptionSeverity.HIGH,
+            details=f"Invoice {inv_no} marked disputed ({ref})",
+        )
 
     if due_missing:
         _record_issue(

@@ -6,7 +6,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from apps.api.middleware.security import RequestIDMiddleware, SecurityHeadersMiddleware
-from apps.api.routers import audit, auth, companies, health, imports, users
+from apps.api.routers import (
+    audit,
+    auth,
+    companies,
+    exceptions,
+    health,
+    imports,
+    invoices,
+    parties,
+    payments,
+    reports,
+    users,
+)
 from shared.config import get_settings
 from shared.security.logging import configure_logging
 
@@ -39,6 +51,11 @@ def create_app() -> FastAPI:
     app.include_router(companies.router)
     app.include_router(audit.router)
     app.include_router(imports.router)
+    app.include_router(parties.router)
+    app.include_router(invoices.router)
+    app.include_router(payments.router)
+    app.include_router(exceptions.router)
+    app.include_router(reports.router)
 
     return app
 
