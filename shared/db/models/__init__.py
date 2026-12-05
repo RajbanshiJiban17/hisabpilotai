@@ -14,6 +14,7 @@ from shared.db.models.core import (
 from shared.db.models.notifications import (
     ApprovalTask,
     DeliveryEvent,
+    ExceptionComment,
     ExceptionRecord,
     MessageTemplate,
     Notification,
@@ -29,6 +30,7 @@ from shared.db.models.receivables import (
     Invoice,
     Party,
     PartyContact,
+    PartyMergeReview,
     Payment,
     PaymentAllocation,
 )
@@ -42,6 +44,7 @@ __all__ = [
     "Company",
     "DeliveryEvent",
     "DoNotContact",
+    "ExceptionComment",
     "ExceptionRecord",
     "Holiday",
     "ImportJob",
@@ -51,6 +54,7 @@ __all__ = [
     "Notification",
     "Party",
     "PartyContact",
+    "PartyMergeReview",
     "Payment",
     "PaymentAllocation",
     "Policy",

@@ -186,3 +186,17 @@ class SystemJobStatus(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+
+
+class MergeReviewStatus(StrEnum):
+    PENDING = "pending"
+    MERGED = "merged"
+    DISMISSED = "dismissed"
+
+
+class ConfidenceLevel(StrEnum):
+    EXACT = "exact"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    NONE = "none"

@@ -37,12 +37,14 @@ from shared.db.models.enums import (
     AllocationMethod,
     AllocationStatus,
     ChannelType,
+    ConfidenceLevel,
     ConsentStatus,
     DatasetType,
     ImportStatus,
     InvoiceStatus,
     IssueResolutionStatus,
     LanguageCode,
+    MergeReviewStatus,
     PartyStatus,
     PaymentStatus,
 )
@@ -65,6 +67,9 @@ class Party(Base, TenantMixin, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="NPR")
     is_sensitive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     account_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    merged_into_party_id: Mapped[int | None] = mapped_column(
+        PKIdType, ForeignKey("parties.id", ondelete="SET NULL"), nullable=True
+    )
     status: Mapped[PartyStatus] = mapped_column(
         Enum(PartyStatus, native_enum=False, length=24),
         nullable=False,
@@ -73,6 +78,41 @@ class Party(Base, TenantMixin, TimestampMixin):
 
     contacts: Mapped[list[PartyContact]] = relationship(back_populates="party")
     invoices: Mapped[list[Invoice]] = relationship(back_populates="party")
+
+
+class PartyMergeReview(Base, TenantMixin, TimestampMixin):
+    __tablename__ = "party_merge_reviews"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id",
+            "primary_party_id",
+            "candidate_party_id",
+            name="uq_party_merge_pair",
+        ),
+        Index("ix_party_merge_company_status", "company_id", "status"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    id: Mapped[int] = mapped_column(PKIdType, primary_key=True, autoincrement=True)
+    primary_party_id: Mapped[int] = mapped_column(
+        PKIdType, ForeignKey("parties.id", ondelete="CASCADE"), nullable=False
+    )
+    candidate_party_id: Mapped[int] = mapped_column(
+        PKIdType, ForeignKey("parties.id", ondelete="CASCADE"), nullable=False
+    )
+    similarity_score: Mapped[Decimal] = mapped_column(
+        Numeric(5, 4, asdecimal=True), nullable=False
+    )
+    status: Mapped[MergeReviewStatus] = mapped_column(
+        Enum(MergeReviewStatus, native_enum=False, length=24),
+        nullable=False,
+        default=MergeReviewStatus.PENDING,
+    )
+    reviewed_by_user_id: Mapped[int | None] = mapped_column(
+        PKIdType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    resolution_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
 
 
 class PartyContact(Base, TenantMixin, TimestampMixin):
@@ -244,10 +284,13 @@ class Invoice(Base, TenantMixin, TimestampMixin):
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     due_date_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     invoice_amount: Mapped[Decimal] = mapped_column(MoneyType, nullable=False)
+    busy_pending_amount: Mapped[Decimal | None] = mapped_column(MoneyType, nullable=True)
     outstanding_amount: Mapped[Decimal] = mapped_column(MoneyType, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="NPR")
     reference_number: Mapped[str | None] = mapped_column(String(128), nullable=True)
     is_disputed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    dispute_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    disputed_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     status: Mapped[InvoiceStatus] = mapped_column(
         Enum(InvoiceStatus, native_enum=False, length=24),
         nullable=False,
@@ -258,6 +301,8 @@ class Invoice(Base, TenantMixin, TimestampMixin):
     )
 
     party: Mapped[Party] = relationship(back_populates="invoices")
+    allocations: Mapped[list[PaymentAllocation]] = relationship(back_populates="invoice")
+    adjustments: Mapped[list[Adjustment]] = relationship(back_populates="invoice")
 
 
 class Payment(Base, TenantMixin, TimestampMixin):
@@ -278,6 +323,11 @@ class Payment(Base, TenantMixin, TimestampMixin):
     unallocated_amount: Mapped[Decimal] = mapped_column(MoneyType, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="NPR")
     reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    is_advance: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    confidence_level: Mapped[ConfidenceLevel | None] = mapped_column(
+        Enum(ConfidenceLevel, native_enum=False, length=16), nullable=True
+    )
+    reconciliation_notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
     status: Mapped[PaymentStatus] = mapped_column(
         Enum(PaymentStatus, native_enum=False, length=24),
         nullable=False,
@@ -286,6 +336,9 @@ class Payment(Base, TenantMixin, TimestampMixin):
     last_import_job_id: Mapped[int | None] = mapped_column(
         PKIdType, ForeignKey("import_jobs.id", ondelete="SET NULL"), nullable=True
     )
+
+    party: Mapped[Party | None] = relationship()
+    allocations: Mapped[list[PaymentAllocation]] = relationship(back_populates="payment")
 
 
 class PaymentAllocation(Base, TenantMixin, TimestampMixin):
@@ -307,14 +360,26 @@ class PaymentAllocation(Base, TenantMixin, TimestampMixin):
     matching_method: Mapped[AllocationMethod] = mapped_column(
         Enum(AllocationMethod, native_enum=False, length=24), nullable=False
     )
+    confidence_level: Mapped[ConfidenceLevel] = mapped_column(
+        Enum(ConfidenceLevel, native_enum=False, length=16),
+        nullable=False,
+        default=ConfidenceLevel.EXACT,
+    )
     confidence_score: Mapped[Decimal] = mapped_column(
         Numeric(5, 2, asdecimal=True), nullable=False, default=Decimal("100.00")
+    )
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        PKIdType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     status: Mapped[AllocationStatus] = mapped_column(
         Enum(AllocationStatus, native_enum=False, length=24),
         nullable=False,
         default=AllocationStatus.ACTIVE,
     )
+
+    payment: Mapped[Payment] = relationship(back_populates="allocations")
+    invoice: Mapped[Invoice] = relationship(back_populates="allocations")
 
 
 class Adjustment(Base, TenantMixin, TimestampMixin):
@@ -346,3 +411,5 @@ class Adjustment(Base, TenantMixin, TimestampMixin):
         nullable=False,
         default=AdjustmentStatus.UNLINKED,
     )
+
+    invoice: Mapped[Invoice | None] = relationship(back_populates="adjustments")

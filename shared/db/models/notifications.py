@@ -16,7 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from shared.db.base import (
     MYSQL_TABLE_ARGS,
@@ -254,5 +254,36 @@ class ExceptionRecord(Base, TenantMixin, TimestampMixin):
         default=ExceptionStatus.OPEN,
     )
     details: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolution_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     resolution_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    escalated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    escalated_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
+    resolved_by_user_id: Mapped[int | None] = mapped_column(
+        PKIdType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
+
+    comments: Mapped[list[ExceptionComment]] = relationship(
+        back_populates="exception", order_by="ExceptionComment.id.asc()"
+    )
+
+
+class ExceptionComment(Base, TenantMixin):
+    __tablename__ = "exception_comments"
+    __table_args__ = (
+        Index("ix_exception_comments_exc", "company_id", "exception_id"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    id: Mapped[int] = mapped_column(PKIdType, primary_key=True, autoincrement=True)
+    exception_id: Mapped[int] = mapped_column(
+        PKIdType, ForeignKey("exceptions.id", ondelete="CASCADE"), nullable=False
+    )
+    author_user_id: Mapped[int | None] = mapped_column(
+        PKIdType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False, default="comment")
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTimeType, default=utc_now, nullable=False)
+
+    exception: Mapped[ExceptionRecord] = relationship(back_populates="comments")

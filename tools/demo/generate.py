@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import random
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -344,6 +345,42 @@ def generate_demo_dataset(
         ],
     ]
     _write_csv(out_dir / "credit_notes.csv", cn_headers, cn_rows)
+
+    # Known ground truth totals for verification against reconciled DB & reports
+    party_gross_totals: dict[str, str] = {}
+    party_pending_totals: dict[str, str] = {}
+    for p, _, _, _, bill_amt, pending_amt in created_invoices:
+        party_gross_totals[p.code] = _money_str(
+            Decimal(party_gross_totals.get(p.code, "0.00")) + bill_amt
+        )
+        party_pending_totals[p.code] = _money_str(
+            Decimal(party_pending_totals.get(p.code, "0.00")) + pending_amt
+        )
+
+    ground_truth = {
+        "seed": seed,
+        "num_parties": len(parties),
+        "num_invoices": len(created_invoices),
+        "num_receipts": len(rcpt_rows),
+        "gross_invoice_total": _money_str(
+            sum((x[4] for x in created_invoices), start=Decimal("0.00"))
+        ),
+        "busy_exported_pending_total": _money_str(
+            sum((x[5] for x in created_invoices), start=Decimal("0.00"))
+        ),
+        "receipts_total": _money_str(
+            sum((Decimal(str(r[4])) for r in rcpt_rows), start=Decimal("0.00"))
+        ),
+        "linked_credit_notes_total": "1500.00",
+        "unlinked_credit_notes_total": "2200.00",
+        "advance_receipt_amount": "50000.00",
+        "unmatched_receipt_amount": "12500.00",
+        "party_gross_totals": party_gross_totals,
+        "party_pending_totals": party_pending_totals,
+    }
+    (out_dir / "ground_truth.json").write_text(
+        json.dumps(ground_truth, indent=2), encoding="utf-8"
+    )
 
     # --- Day 2 re-import dataset ---
     day2_date = base_date + timedelta(days=1)

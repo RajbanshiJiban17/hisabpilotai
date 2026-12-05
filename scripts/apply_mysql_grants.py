@@ -8,14 +8,17 @@ operational tables.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 
 from shared.config import get_settings
 
 SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9_.%-]+$")
 
 
 def apply_least_privilege_grants(
@@ -40,27 +43,33 @@ def apply_least_privilege_grants(
         ).fetchall()
         table_names = [str(r[0]) for r in tables_rows if SAFE_IDENT_RE.match(str(r[0]))]
 
-        # Revoke broad DB-level grants so table-level append-only rules take effect
-        revoke_sql = f"REVOKE ALL PRIVILEGES ON `{db_name}`.* FROM '{app_user}'@'%'"  # nosec B608
-        conn.execute(text(revoke_sql))
+        hosts = ["%"]
 
-        for tbl in table_names:
-            if tbl == "audit_events":
-                grant_sql = (
-                    f"GRANT SELECT, INSERT ON `{db_name}`.`audit_events` "  # nosec B608
-                    f"TO '{app_user}'@'%'"
-                )
-            elif tbl == "alembic_version":
-                grant_sql = (
-                    f"GRANT SELECT ON `{db_name}`.`alembic_version` "  # nosec B608
-                    f"TO '{app_user}'@'%'"
-                )
-            else:
-                grant_sql = (
-                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_name}`.`{tbl}` "  # nosec B608
-                    f"TO '{app_user}'@'%'"
-                )
-            conn.execute(text(grant_sql))
+        for host in hosts:
+            # Revoke broad DB-level grants if present so table-level append-only rules hold
+            revoke_sql = (
+                f"REVOKE ALL PRIVILEGES ON `{db_name}`.* FROM '{app_user}'@'{host}'"  # nosec B608
+            )
+            with contextlib.suppress(OperationalError):
+                conn.execute(text(revoke_sql))
+
+            for tbl in table_names:
+                if tbl == "audit_events":
+                    grant_sql = (
+                        f"GRANT SELECT, INSERT ON `{db_name}`.`audit_events` "  # nosec B608
+                        f"TO '{app_user}'@'{host}'"
+                    )
+                elif tbl == "alembic_version":
+                    grant_sql = (
+                        f"GRANT SELECT ON `{db_name}`.`alembic_version` "  # nosec B608
+                        f"TO '{app_user}'@'{host}'"
+                    )
+                else:
+                    grant_sql = (
+                        f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{db_name}`.`{tbl}` "  # nosec B608
+                        f"TO '{app_user}'@'{host}'"
+                    )
+                conn.execute(text(grant_sql))
 
 
 def main() -> None:
