@@ -20,7 +20,6 @@ const IMPORT_VIEW_ROLES = new Set([
 ]);
 
 const MODULE_SCHEDULE: Partial<Record<NavKey, string>> = {
-  settings: "Day 4",
   approvals: "Day 5",
   notifications: "Day 5",
 };

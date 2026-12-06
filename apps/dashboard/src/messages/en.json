@@ -76,7 +76,7 @@
       "reports": "Party-wise and invoice-wise reconciliation reports as of a date",
       "users": "Manage company users, 5-role RBAC, and account status",
       "audit": "Verify tamper-evident hash-chained audit logs",
-      "settings": "Company credit policies, holidays, and provider settings (Day 4)"
+      "settings": "Company notification policies, versioning/diff, holidays, and dry-run simulator"
     }
   },
   "placeholder": {

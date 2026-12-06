@@ -400,6 +400,80 @@ export interface ReconciliationReportRecord {
   }>;
 }
 
+export interface PolicyRecord {
+  id: number;
+  company_id: number;
+  version: number;
+  is_active: boolean;
+  rule_config_json: Record<string, unknown>;
+  created_by: number | null;
+  activated_at: string | null;
+  created_at: string;
+}
+
+export interface PolicyDiffResponse {
+  from_version: number;
+  to_version: number;
+  changes: Array<{ field: string; old_value: unknown; new_value: unknown }>;
+}
+
+export interface HolidayRecord {
+  id: number;
+  company_id: number;
+  holiday_date: string;
+  name: string;
+  is_recurring: boolean;
+}
+
+export interface PolicyStepTrace {
+  step_no: number;
+  check_name: string;
+  passed: boolean;
+  outcome: string;
+  detail: string;
+}
+
+export interface PolicySimulationDecision {
+  party_id: number;
+  party_code: string;
+  party_name: string;
+  invoice_id: number | null;
+  invoice_number: string | null;
+  invoice_refs: string[];
+  outstanding_amount: string;
+  days_until_due: number | null;
+  days_overdue: number | null;
+  aging_bucket: string;
+  stage: string | null;
+  decision: "eligible" | "blocked" | "scheduled" | "approval_required";
+  reasons: string[];
+  selected_channel: string | null;
+  language: string;
+  scheduled_for: string | null;
+  idempotency_key: string;
+  step_trace: PolicyStepTrace[];
+}
+
+export interface PolicySimulationResponse {
+  as_of_local: string;
+  timezone: string;
+  policy_version: number;
+  calculation_timestamp: string;
+  dry_run: boolean;
+  summary_counts: Record<string, number>;
+  decisions: PolicySimulationDecision[];
+}
+
+export interface DueSnapshotResponse {
+  company_id: number;
+  timezone: string;
+  calculation_timestamp: string;
+  as_of_date: string;
+  total_open_invoices: number;
+  bucket_counts: Record<string, number>;
+  bucket_totals: Record<string, string>;
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const parts = document.cookie.split("; ");
