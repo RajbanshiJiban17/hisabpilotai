@@ -72,7 +72,7 @@
       "imports": "Upload BUSY Excel/CSV files, preview columns, and check flagged rows",
       "approvals": "High-value reminder approval inbox (Coming soon)",
       "exceptions": "Review unmatched receipts, similar parties, and contact issues",
-      "notifications": "WhatsApp, SMS, and Email reminder history (Coming soon)",
+      "notifications": "Reminder queue, sandbox inbox, EN/NE templates, and delivery logs",
       "reports": "Party-wise and bill-wise balances reconciled against BUSY",
       "users": "Manage team members, roles, and account access",
       "audit": "Verify tamper-proof history of changes and actions",

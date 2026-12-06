@@ -28,6 +28,30 @@ class Settings(BaseSettings):
     send_mode: Literal["dry_run", "sandbox", "live"] = "dry_run"
     ai_enabled: bool = False
 
+    # Messaging, AI, & Webhook settings (safe defaults; credentials optional)
+    ai_provider: Literal["none", "openai_compatible", "gemini"] = "none"
+    ai_model: str = "gpt-4o-mini"
+    ai_api_key: str = ""
+    ai_base_url: str = ""
+    ai_timeout_seconds: float = 8.0
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = True
+    smtp_from_email: str = "no-reply@hisabpilot.local"
+
+    webhook_hmac_secret: str = Field(
+        default="dev-only-webhook-secret-change-me-32bytes",
+        min_length=16,
+    )
+    sms_rate_per_minute: int = 60
+    whatsapp_rate_per_minute: int = 30
+    email_rate_per_minute: int = 120
+    max_send_retries: int = 3
+    lock_stale_after_seconds: int = 300
+
     # API & Security
     api_host: str = "127.0.0.1"
     api_port: int = 8000

@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     Enum,
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -130,6 +133,13 @@ class Notification(Base, TenantMixin, TimestampMixin):
             "company_id", "idempotency_key", name="uq_notifications_company_idempotency"
         ),
         Index("ix_notifications_claim_queue", "status", "scheduled_at"),
+        Index(
+            "ix_notifications_queue_priority",
+            "status",
+            "scheduled_at",
+            "priority",
+            "id",
+        ),
         Index("ix_notifications_company_party_status", "company_id", "party_id", "status"),
         MYSQL_TABLE_ARGS,
     )
@@ -167,6 +177,22 @@ class Notification(Base, TenantMixin, TimestampMixin):
     next_retry_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     locked_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     locked_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    subject_snapshot: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    amount_npr_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    due_date_snapshot: Mapped[date | None] = mapped_column(Date, nullable=True)
+    template_id: Mapped[int | None] = mapped_column(
+        PKIdType, ForeignKey("message_templates.id", ondelete="SET NULL"), nullable=True
+    )
+    provider_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    provider_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    delivery_status: Mapped[DeliveryEventStatus | None] = mapped_column(
+        Enum(DeliveryEventStatus, native_enum=False, length=24), nullable=True
+    )
+    failure_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
+    is_consolidated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    paused_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
 
 
 class DeliveryEvent(Base, TenantMixin):

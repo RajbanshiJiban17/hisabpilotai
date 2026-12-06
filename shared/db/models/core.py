@@ -144,6 +144,8 @@ class SystemSetting(Base, TenantMixin, TimestampMixin):
     )
     last_agent_heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     is_data_stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    queue_paused: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ai_drafts_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     company: Mapped[Company] = relationship(back_populates="system_setting")
 

@@ -14,11 +14,13 @@ from apps.api.routers import (
     health,
     imports,
     invoices,
+    notifications,
     parties,
     payments,
     policies,
     reports,
     users,
+    webhooks,
 )
 from shared.config import get_settings
 from shared.security.logging import configure_logging
@@ -58,6 +60,8 @@ def create_app() -> FastAPI:
     app.include_router(exceptions.router)
     app.include_router(reports.router)
     app.include_router(policies.router)
+    app.include_router(notifications.router)
+    app.include_router(webhooks.router)
 
     return app
 

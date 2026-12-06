@@ -7,17 +7,15 @@ import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from services.messaging.templates import seed_default_templates
 from shared.db.models.core import Company, Holiday, SystemSetting, User
 from shared.db.models.enums import (
-    ChannelType,
     DataMode,
     DatasetType,
-    LanguageCode,
-    ReminderStage,
     SendMode,
     UserRole,
 )
-from shared.db.models.notifications import MessageTemplate, Policy
+from shared.db.models.notifications import Policy
 from shared.db.models.receivables import ColumnMapping
 from shared.db.session import get_session_factory
 from shared.security.audit import AuditService
@@ -211,56 +209,7 @@ def seed_demo_data(db: Session) -> Company:
             )
         )
 
-    templates = [
-        (
-            ChannelType.WHATSAPP,
-            LanguageCode.EN,
-            ReminderStage.DUE_TODAY,
-            "Payment due reminder",
-            (
-                "Dear {customer_name}, our records show an outstanding amount of NPR {amount} "
-                "for invoice(s) {invoice_reference}, with due date {due_date}. "
-                "Kindly review and arrange payment according to our agreed terms. "
-                "If payment has already been made, please share the payment reference with "
-                "{company_name} Accounts Team."
-            ),
-        ),
-        (
-            ChannelType.WHATSAPP,
-            LanguageCode.NE,
-            ReminderStage.DUE_TODAY,
-            "भुक्तानी मिति स्मरणपत्र",
-            (
-                "आदरणीय {customer_name}, हाम्रो अभिलेख अनुसार बिल नं. {invoice_reference} "
-                "(भुक्तानी मिति {due_date}) को जम्मा बाँकी रकम रु. {amount} रहेको छ। "
-                "कृपया समयमै भुक्तानी व्यवस्था गरिदिनुहुन अनुरोध गर्दछौं। "
-                "भुक्तानी गरिसक्नुभएको भए कृपया विवरण पठाइदिनुहोस् — {company_name} लेखा शाखा।"
-            ),
-        ),
-    ]
-    for channel, lang, stage, subject, body in templates:
-        exists_tpl = db.execute(
-            select(MessageTemplate).where(
-                MessageTemplate.company_id == company.id,
-                MessageTemplate.channel == channel,
-                MessageTemplate.language == lang,
-                MessageTemplate.stage == stage,
-                MessageTemplate.version == 1,
-            )
-        ).scalar_one_or_none()
-        if exists_tpl is None:
-            db.add(
-                MessageTemplate(
-                    company_id=company.id,
-                    channel=channel,
-                    language=lang,
-                    stage=stage,
-                    version=1,
-                    subject=subject,
-                    approved_content=body,
-                    is_approved=True,
-                )
-            )
+    seed_default_templates(db, company_id=company.id)
 
     existing_holiday = db.execute(select(Holiday).where(Holiday.company_id == company.id)).first()
     if existing_holiday is None:

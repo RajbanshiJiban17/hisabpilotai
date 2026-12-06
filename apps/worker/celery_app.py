@@ -10,6 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from services.imports.freshness import refresh_company_freshness
+from services.messaging.orchestrator import (
+    enqueue_notifications_from_policy,
+    process_company_queue,
+)
 from services.policy.evaluator import evaluate_and_record_company_policies
 from shared.config import get_settings
 from shared.db.models.core import Company
@@ -42,6 +46,10 @@ celery_app.conf.update(
         "daily-policy-evaluation": {
             "task": "apps.worker.celery_app.run_daily_policy_evaluation",
             "schedule": crontab(hour="2", minute="30"),
+        },
+        "notification-queue-processor": {
+            "task": "apps.worker.celery_app.process_notification_queue",
+            "schedule": crontab(minute="*/2"),
         },
     },
 )
@@ -110,3 +118,45 @@ def run_daily_policy_evaluation(company_id: int | None = None) -> dict[str, obje
             results[comp.id] = counts
             logger.info("daily_policy_evaluation", company_id=comp.id, **counts)
     return {"companies_evaluated": len(results), "results": results}
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="apps.worker.celery_app.process_notification_queue"
+)
+def process_notification_queue(
+    company_id: int | None = None,
+    *,
+    enqueue_first: bool = False,
+    worker_id: str = "celery-worker",
+    batch_size: int = 25,
+) -> dict[str, object]:
+    """Process due notifications safely across active companies with SKIP LOCKED & retries."""
+    factory = get_session_factory()
+    summary: dict[int, dict[str, int | bool]] = {}
+    with factory() as db:
+        stmt = select(Company).where(Company.status == "active")
+        if company_id is not None:
+            stmt = stmt.where(Company.id == company_id)
+        companies = list(db.execute(stmt).scalars().all())
+        for comp in companies:
+            if enqueue_first:
+                enqueue_notifications_from_policy(
+                    db, company_id=comp.id, actor_user_id=None, actor_role="system"
+                )
+            res = process_company_queue(
+                db,
+                company_id=comp.id,
+                worker_id=worker_id,
+                batch_size=batch_size,
+            )
+            summary[comp.id] = {
+                "queue_paused": res.queue_paused,
+                "recovered_stale_locks": res.recovered_stale_locks,
+                "claimed": res.claimed_count,
+                "sent": res.sent_count,
+                "blocked": res.blocked_count,
+                "retried": res.retried_count,
+                "dead_letter": res.dead_letter_count,
+            }
+            logger.info("notification_queue_processed", company_id=comp.id, **summary[comp.id])
+    return {"companies_processed": len(summary), "results": summary}

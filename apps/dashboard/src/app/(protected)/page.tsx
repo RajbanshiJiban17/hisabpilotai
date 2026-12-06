@@ -28,7 +28,7 @@ const EXCEPTION_VIEW_ROLES = new Set([
   "supervisor_approver",
 ]);
 
-const UPCOMING_MODULES = new Set<NavKey>(["approvals", "notifications"]);
+const UPCOMING_MODULES = new Set<NavKey>(["approvals"]);
 
 export default function OverviewPage() {
   const t = useTranslations("overview");

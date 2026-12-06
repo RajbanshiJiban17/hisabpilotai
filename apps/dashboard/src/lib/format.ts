@@ -167,8 +167,29 @@ const STATUS_LABELS: Record<string, string> = {
   active: "Active",
   inactive: "Inactive",
   blocked: "Blocked",
+  queued: "Queued",
+  awaiting_approval: "Needs Approval",
+  approved: "Approved",
+  sending: "Sending...",
+  sent: "Sent",
+  delivered: "Delivered",
+  dead_letter: "Dead Letter",
+  accepted: "Recorded (Dry-Run)",
+  unknown: "Unknown (Unconfirmed)",
 };
 
 export function formatStatus(status: string): string {
   return STATUS_LABELS[status] ?? status.replaceAll("_", " ");
+}
+
+const CHANNEL_LABELS: Record<string, string> = {
+  whatsapp: "WhatsApp",
+  sms: "SMS",
+  email: "Email",
+  none: "None",
+};
+
+export function formatChannel(channel: string | null | undefined): string {
+  if (!channel) return "—";
+  return CHANNEL_LABELS[channel] ?? channel;
 }

@@ -1,6 +1,898 @@
-import React from "react";
-import { ModulePlaceholder } from "@/components/ModulePlaceholder";
+"use client";
+
+import React, { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import {
+  ApiError,
+  apiFetch,
+  type AuthStatus,
+  type EnqueueNotificationsResult,
+  type MessageTemplateRecord,
+  type NotificationDetailRecord,
+  type NotificationRecord,
+  type ProcessQueueResult,
+  type ProviderConfigRecord,
+  type QueueStatusRecord,
+  type SandboxInboxItemRecord,
+  type TemplatePreviewResult,
+} from "@/lib/api";
+import {
+  formatChannel,
+  formatDateTime,
+  formatNpr,
+  formatShortDate,
+  formatStage,
+  formatStatus,
+} from "@/lib/format";
+
+type TabKey = "queue" | "sandbox" | "templates" | "channels";
+
+const TRIGGER_ROLES = new Set(["owner_admin"]);
+const MANAGE_ROLES = new Set(["owner_admin"]);
+
+function deliveryBadgeStyle(deliveryStatus: string | null, status: string): string {
+  if (deliveryStatus === "delivered" || status === "delivered") {
+    return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
+  }
+  if (deliveryStatus === "failed" || status === "failed" || status === "dead_letter") {
+    return "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+  }
+  if (deliveryStatus === "unknown" || status === "blocked") {
+    return "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+  }
+  if (status === "sent" || deliveryStatus === "sent" || deliveryStatus === "accepted") {
+    return "bg-sky-500/15 text-sky-700 dark:text-sky-300";
+  }
+  return "bg-muted text-muted-foreground";
+}
 
 export default function NotificationsPage() {
-  return <ModulePlaceholder navKey="notifications" scheduledDay="Day 5" />;
+  const qc = useQueryClient();
+  const [activeTab, setActiveTab] = useState<TabKey>("queue");
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [channelFilter, setChannelFilter] = useState<string>("");
+  const [selectedNotifId, setSelectedNotifId] = useState<number | null>(null);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [bannerErr, setBannerErr] = useState<string | null>(null);
+
+  const [tplStage, setTplStage] = useState("due_today");
+  const [tplChannel, setTplChannel] = useState("whatsapp");
+  const [tplLang, setTplLang] = useState("en");
+  const [tplSubject, setTplSubject] = useState("Payment due reminder");
+  const [tplContent, setTplContent] = useState(
+    "Dear {customer_name}, our records show an outstanding amount of NPR {amount} for invoice(s) {invoice_reference}, with due date {due_date}. Kindly review and arrange payment. {company_name} Accounts Team",
+  );
+  const [candidateAiText, setCandidateAiText] = useState("");
+  const [previewResult, setPreviewResult] = useState<TemplatePreviewResult | null>(null);
+
+  const [provChannel, setProvChannel] = useState("email");
+  const [provName, setProvName] = useState("smtp_email");
+  const [provHost, setProvHost] = useState("");
+  const [provPort, setProvPort] = useState("587");
+  const [provFrom, setProvFrom] = useState("");
+  const [provSecret, setProvSecret] = useState("");
+
+  const { data: auth } = useQuery<AuthStatus>({
+    queryKey: ["auth", "me"],
+    queryFn: () => apiFetch<AuthStatus>("/auth/me"),
+  });
+  const canTrigger = Boolean(auth && TRIGGER_ROLES.has(auth.user.role));
+  const canManage = Boolean(auth && MANAGE_ROLES.has(auth.user.role));
+
+  const { data: queueStatus } = useQuery<QueueStatusRecord>({
+    queryKey: ["notifications", "queue-status"],
+    queryFn: () => apiFetch<QueueStatusRecord>("/notifications/queue-status"),
+  });
+
+  const notifQuery = useQuery<NotificationRecord[]>({
+    queryKey: ["notifications", "list", statusFilter, channelFilter],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (statusFilter) params.set("status", statusFilter);
+      if (channelFilter) params.set("channel", channelFilter);
+      const q = params.toString();
+      return apiFetch<NotificationRecord[]>(`/notifications${q ? `?${q}` : ""}`);
+    },
+  });
+
+  const detailQuery = useQuery<NotificationDetailRecord>({
+    queryKey: ["notifications", "detail", selectedNotifId],
+    queryFn: () => apiFetch<NotificationDetailRecord>(`/notifications/${selectedNotifId}`),
+    enabled: selectedNotifId !== null,
+  });
+
+  const sandboxQuery = useQuery<SandboxInboxItemRecord[]>({
+    queryKey: ["notifications", "sandbox-inbox"],
+    queryFn: () => apiFetch<SandboxInboxItemRecord[]>("/notifications/sandbox-inbox"),
+    enabled: activeTab === "sandbox",
+  });
+
+  const templatesQuery = useQuery<MessageTemplateRecord[]>({
+    queryKey: ["notifications", "templates"],
+    queryFn: () => apiFetch<MessageTemplateRecord[]>("/notifications/templates"),
+    enabled: activeTab === "templates",
+  });
+
+  const providersQuery = useQuery<ProviderConfigRecord[]>({
+    queryKey: ["notifications", "providers"],
+    queryFn: () => apiFetch<ProviderConfigRecord[]>("/notifications/providers"),
+    enabled: activeTab === "channels",
+  });
+
+  const invalidateAll = () => {
+    void qc.invalidateQueries({ queryKey: ["notifications"] });
+  };
+
+  const enqueueMut = useMutation({
+    mutationFn: () =>
+      apiFetch<EnqueueNotificationsResult>("/notifications/enqueue", { method: "POST" }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setBannerMsg(
+        `Evaluated ${res.evaluated_count} account(s): ${res.enqueued_queued_count} queued, ${res.enqueued_approval_count} sent to approval, ${res.skipped_duplicate_count} duplicate(s) skipped (${res.consolidated_parties_count} consolidated).`,
+      );
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Failed to queue reminders");
+    },
+  });
+
+  const processMut = useMutation({
+    mutationFn: () =>
+      apiFetch<ProcessQueueResult>("/notifications/process-queue", { method: "POST" }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      if (res.queue_paused) {
+        setBannerMsg("Queue is currently paused; no messages were dispatched.");
+      } else {
+        setBannerMsg(
+          `Processed ${res.claimed_count} reminder(s): ${res.sent_count} recorded/sent, ${res.blocked_count} blocked at send check, ${res.retried_count} scheduled for retry, ${res.dead_letter_count} dead-lettered.`,
+        );
+      }
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Failed to process queue");
+    },
+  });
+
+  const pauseToggleMut = useMutation({
+    mutationFn: (pause: boolean) =>
+      apiFetch<{ queue_paused: boolean }>(
+        `/notifications/queue/${pause ? "pause" : "resume"}`,
+        { method: "POST" },
+      ),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setBannerMsg(res.queue_paused ? "Reminder queue paused." : "Reminder queue resumed.");
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Unable to change queue pause state");
+    },
+  });
+
+  const retryMut = useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<NotificationRecord>(`/notifications/${id}/retry`, { method: "POST" }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setBannerMsg(`Reminder #${res.id} re-queued with elevated priority.`);
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Retry failed");
+    },
+  });
+
+  const cancelMut = useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<NotificationRecord>(`/notifications/${id}/cancel`, { method: "POST" }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setBannerMsg(`Reminder #${res.id} cancelled.`);
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Cancel failed");
+    },
+  });
+
+  const createTplMut = useMutation({
+    mutationFn: () =>
+      apiFetch<MessageTemplateRecord>("/notifications/templates", {
+        method: "POST",
+        body: JSON.stringify({
+          channel: tplChannel,
+          language: tplLang,
+          stage: tplStage,
+          subject: tplSubject || null,
+          content: tplContent,
+          approve_immediately: true,
+        }),
+      }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setBannerMsg(
+        `Saved approved template v${res.version} (${formatStage(res.stage)} / ${formatChannel(res.channel)} / ${res.language.toUpperCase()}).`,
+      );
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Template validation failed");
+    },
+  });
+
+  const previewMut = useMutation({
+    mutationFn: () =>
+      apiFetch<TemplatePreviewResult>("/notifications/templates/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          channel: tplChannel,
+          language: tplLang,
+          stage: tplStage,
+          use_ai_draft: Boolean(candidateAiText.trim()),
+          candidate_ai_text: candidateAiText.trim() || null,
+          facts: {
+            company_name: auth?.user.company_name || "Himalayan Wholesale Traders Pvt. Ltd.",
+            customer_name: "Everest Mart Pokhara",
+            amount_npr: "25000.00",
+            currency: "NPR",
+            invoice_refs: ["INV-2026-001", "INV-2026-002"],
+            due_date: "2026-12-06",
+            stage: tplStage,
+            language: tplLang,
+            tone: "polite_clear",
+          },
+        }),
+      }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setPreviewResult(res);
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Preview failed");
+    },
+  });
+
+  const saveProviderMut = useMutation({
+    mutationFn: () =>
+      apiFetch<ProviderConfigRecord>("/notifications/providers", {
+        method: "PUT",
+        body: JSON.stringify({
+          channel: provChannel,
+          provider_name: provName,
+          is_active: true,
+          public_config:
+            provChannel === "email"
+              ? { host: provHost, port: Number(provPort) || 587, from_email: provFrom, use_tls: true }
+              : { endpoint_url: provHost, sender_id: provFrom },
+          secret_config: provSecret ? { api_token: provSecret, password: provSecret } : {},
+        }),
+      }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setProvSecret("");
+      setBannerMsg(`Saved encrypted provider settings for ${formatChannel(res.channel)} (${res.provider_name}).`);
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Failed to save provider config");
+    },
+  });
+
+  const notifications = notifQuery.data ?? [];
+  const counts = queueStatus?.counts_by_status ?? {};
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Reminders &amp; Messaging Queue</h1>
+          <p className="text-xs text-muted-foreground">
+            Safe idempotent dispatch, consolidated party reminders, EN/NE approved templates, and delivery tracking.
+          </p>
+        </div>
+
+        {canTrigger && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => enqueueMut.mutate()}
+              disabled={enqueueMut.isPending}
+              className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+            >
+              {enqueueMut.isPending ? "Evaluating..." : "Evaluate & Queue Reminders"}
+            </button>
+            <button
+              type="button"
+              onClick={() => processMut.mutate()}
+              disabled={processMut.isPending || queueStatus?.queue_paused}
+              className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            >
+              {processMut.isPending ? "Processing..." : "Process Queue Now"}
+            </button>
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => pauseToggleMut.mutate(!queueStatus?.queue_paused)}
+                disabled={pauseToggleMut.isPending}
+                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+              >
+                {queueStatus?.queue_paused ? "Resume Queue" : "Pause Queue"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {bannerMsg && (
+        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+          {bannerMsg}
+        </div>
+      )}
+      {bannerErr && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {bannerErr}
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="rounded-lg border border-border bg-card p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Effective Send Mode
+          </p>
+          <p className="mt-1 text-base font-semibold">
+            {queueStatus?.effective_send_mode === "live"
+              ? "Live Sending"
+              : queueStatus?.effective_send_mode === "sandbox"
+                ? "Sandbox (Local Inbox)"
+                : "Dry Run (No External Send)"}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {queueStatus?.queue_paused ? "Queue is PAUSED" : "Queue active"}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Queued / Ready
+          </p>
+          <p className="mt-1 text-lg font-semibold tabular-nums">
+            {(counts.queued ?? 0) + (counts.approved ?? 0)}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Needs Approval
+          </p>
+          <p className="mt-1 text-lg font-semibold tabular-nums">{counts.awaiting_approval ?? 0}</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Sent / Delivered
+          </p>
+          <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+            {(counts.sent ?? 0) + (counts.delivered ?? 0)}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Blocked / Failed / Dead Letter
+          </p>
+          <p className="mt-1 text-lg font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+            {(counts.blocked ?? 0) + (counts.failed ?? 0) + (counts.dead_letter ?? 0)}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1 border-b border-border pb-2">
+        {(
+          [
+            ["queue", "Queue & History"],
+            ["sandbox", "Sandbox Inbox"],
+            ["templates", "EN / NE Templates & AI Guardrails"],
+            ["channels", "Channels & AI Settings"],
+          ] as [TabKey, string][]
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setActiveTab(key)}
+            className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+              activeTab === key
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "queue" && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="space-y-3 lg:col-span-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs"
+              >
+                <option value="">All Statuses</option>
+                <option value="queued">Queued</option>
+                <option value="awaiting_approval">Needs Approval</option>
+                <option value="sent">Sent</option>
+                <option value="delivered">Delivered</option>
+                <option value="blocked">Blocked</option>
+                <option value="failed">Failed</option>
+                <option value="dead_letter">Dead Letter</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <select
+                value={channelFilter}
+                onChange={(e) => setChannelFilter(e.target.value)}
+                className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs"
+              >
+                <option value="">All Channels</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="sms">SMS</option>
+                <option value="email">Email</option>
+              </select>
+            </div>
+
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-muted/50 text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Customer &amp; Invoices</th>
+                    <th className="px-3 py-2 font-medium">Stage &amp; Channel</th>
+                    <th className="px-3 py-2 text-right font-medium">Amount</th>
+                    <th className="px-3 py-2 font-medium">Status / Delivery</th>
+                    <th className="px-3 py-2 font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {notifications.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
+                        No reminders queued yet. Click &quot;Evaluate &amp; Queue Reminders&quot; to prepare policy-eligible reminders.
+                      </td>
+                    </tr>
+                  ) : (
+                    notifications.map((n) => (
+                      <tr
+                        key={n.id}
+                        onClick={() => setSelectedNotifId(n.id)}
+                        className={`cursor-pointer hover:bg-muted/40 ${
+                          selectedNotifId === n.id ? "bg-muted/60" : ""
+                        }`}
+                      >
+                        <td className="px-3 py-2">
+                          <div className="font-medium">{n.party_name || `Party #${n.party_id}`}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {n.invoice_refs_json.join(", ")}
+                            {n.is_consolidated && (
+                              <span className="ml-1.5 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                                Consolidated
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div>{formatStage(n.stage)}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {formatChannel(n.channel)} ({n.language.toUpperCase()})
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right font-medium tabular-nums">
+                          {n.amount_npr_snapshot ? formatNpr(n.amount_npr_snapshot) : "—"}
+                        </td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${deliveryBadgeStyle(
+                              n.delivery_status,
+                              n.status,
+                            )}`}
+                          >
+                            {formatStatus(n.status)}
+                          </span>
+                          {n.delivery_status && (
+                            <div className="mt-0.5 text-[10px] text-muted-foreground">
+                              Delivery: {formatStatus(n.delivery_status)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex gap-1">
+                            {canTrigger &&
+                              ["failed", "dead_letter", "blocked"].includes(n.status) && (
+                                <button
+                                  type="button"
+                                  onClick={() => retryMut.mutate(n.id)}
+                                  className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-muted"
+                                >
+                                  Retry
+                                </button>
+                              )}
+                            {canTrigger &&
+                              ["queued", "awaiting_approval", "approved"].includes(n.status) && (
+                                <button
+                                  type="button"
+                                  onClick={() => cancelMut.mutate(n.id)}
+                                  className="rounded border border-border px-2 py-0.5 text-[11px] text-destructive hover:bg-destructive/10"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-card p-4">
+            <h2 className="text-sm font-semibold">Message Snapshot &amp; Delivery Trail</h2>
+            {!selectedNotifId || !detailQuery.data ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Select any reminder row to inspect its frozen message text, recipient, and provider delivery events.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-3 text-xs">
+                <div>
+                  <span className="text-muted-foreground">Recipient:</span>{" "}
+                  <span className="font-medium">{detailQuery.data.recipient || "—"}</span>
+                </div>
+                {detailQuery.data.subject_snapshot && (
+                  <div>
+                    <span className="text-muted-foreground">Subject:</span>{" "}
+                    <span className="font-medium">{detailQuery.data.subject_snapshot}</span>
+                  </div>
+                )}
+                <div className="whitespace-pre-wrap rounded border border-border bg-muted/40 p-2.5">
+                  {detailQuery.data.content_snapshot}
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                  <div>Due Date: {formatShortDate(detailQuery.data.due_date_snapshot)}</div>
+                  <div>AI Assisted: {detailQuery.data.ai_used ? "Yes" : "No (Fixed Template)"}</div>
+                  <div>Retries: {detailQuery.data.retry_count}</div>
+                  <div>Provider Ref: {detailQuery.data.provider_reference || "—"}</div>
+                </div>
+                {detailQuery.data.failure_reason && (
+                  <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">
+                    Reason: {detailQuery.data.failure_reason}
+                  </div>
+                )}
+                <div className="space-y-1.5 border-t border-border pt-2">
+                  <div className="font-medium">Delivery Events</div>
+                  {detailQuery.data.delivery_events.length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground">No dispatch events recorded yet.</p>
+                  ) : (
+                    detailQuery.data.delivery_events.map((ev) => (
+                      <div key={ev.id} className="rounded border border-border p-2 text-[11px]">
+                        <div className="flex justify-between font-medium">
+                          <span>{formatStatus(ev.event_status)}</span>
+                          <span className="text-muted-foreground">{ev.provider_name}</span>
+                        </div>
+                        <div className="text-muted-foreground">{formatDateTime(ev.occurred_at)}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "sandbox" && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Local Sandbox &amp; Dry-Run Outbox — every rendered message is captured here with zero external network traffic.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {(sandboxQuery.data ?? []).length === 0 ? (
+              <div className="col-span-2 rounded-lg border border-border bg-card p-6 text-center text-xs text-muted-foreground">
+                Sandbox inbox is empty. Queue and process reminders in Dry-Run or Sandbox mode to inspect messages here.
+              </div>
+            ) : (
+              (sandboxQuery.data ?? []).map((item) => (
+                <div key={item.delivery_event_id} className="rounded-lg border border-border bg-card p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-semibold">{item.party_name || `Party #${item.party_id}`}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        To: {item.recipient} · {formatChannel(item.channel)} · {formatStage(item.stage)}
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                      {formatStatus(item.event_status)}
+                    </span>
+                  </div>
+                  {item.subject && <div className="mt-2 font-medium">{item.subject}</div>}
+                  <p className="mt-1.5 whitespace-pre-wrap rounded bg-muted/40 p-2.5 text-xs">{item.body}</p>
+                  <div className="mt-2 flex flex-wrap justify-between text-[11px] text-muted-foreground">
+                    <span>Invoices: {item.invoice_refs.join(", ")}</span>
+                    <span>{item.amount_npr ? formatNpr(item.amount_npr) : ""}</span>
+                  </div>
+                  <div className="mt-1 text-[10px] text-muted-foreground">
+                    Ref: {item.provider_reference || "—"} · {formatDateTime(item.occurred_at)}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "templates" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-3">
+            <h2 className="text-sm font-semibold">Approved EN &amp; NE Templates</h2>
+            <div className="max-h-[540px] space-y-2 overflow-y-auto pr-1">
+              {(templatesQuery.data ?? []).map((tpl) => (
+                <div key={tpl.id} className="rounded-lg border border-border bg-card p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">
+                      {formatStage(tpl.stage)} · {formatChannel(tpl.channel)} · {tpl.language.toUpperCase()} (v{tpl.version})
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        tpl.is_approved
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      }`}
+                    >
+                      {tpl.is_approved ? "Approved" : "Pending"}
+                    </span>
+                  </div>
+                  {tpl.subject && <div className="mt-1 text-[11px] font-medium">Subject: {tpl.subject}</div>}
+                  <p className="mt-1 whitespace-pre-wrap text-[11px] text-muted-foreground">
+                    {tpl.approved_content}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
+            <h2 className="text-sm font-semibold">Create Version &amp; Test AI Grounding Guardrails</h2>
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                value={tplStage}
+                onChange={(e) => setTplStage(e.target.value)}
+                className="rounded border border-border bg-background px-2 py-1.5"
+              >
+                <option value="pre_due">Pre-Due</option>
+                <option value="due_today">Due Today</option>
+                <option value="overdue_1">Overdue 1</option>
+                <option value="overdue_2">Overdue 2</option>
+                <option value="final_notice">Final Notice</option>
+              </select>
+              <select
+                value={tplChannel}
+                onChange={(e) => setTplChannel(e.target.value)}
+                className="rounded border border-border bg-background px-2 py-1.5"
+              >
+                <option value="whatsapp">WhatsApp</option>
+                <option value="sms">SMS</option>
+                <option value="email">Email</option>
+              </select>
+              <select
+                value={tplLang}
+                onChange={(e) => setTplLang(e.target.value)}
+                className="rounded border border-border bg-background px-2 py-1.5"
+              >
+                <option value="en">English</option>
+                <option value="ne">Nepali</option>
+              </select>
+            </div>
+
+            <input
+              type="text"
+              value={tplSubject}
+              onChange={(e) => setTplSubject(e.target.value)}
+              placeholder="Subject (optional for SMS)"
+              className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+            />
+            <textarea
+              rows={4}
+              value={tplContent}
+              onChange={(e) => setTplContent(e.target.value)}
+              className="w-full rounded border border-border bg-background p-2.5"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Required placeholders: {"{customer_name}"}, {"{amount}"}, {"{invoice_reference}"}, {"{due_date}"}, {"{company_name}"}
+            </p>
+
+            <div className="space-y-1 border-t border-border pt-2">
+              <label className="block font-medium">
+                Optional Adversarial AI Draft Test (validates grounding &amp; banned phrases)
+              </label>
+              <textarea
+                rows={2}
+                value={candidateAiText}
+                onChange={(e) => setCandidateAiText(e.target.value)}
+                placeholder="Paste any AI wording here to test if the guardrail accepts or rejects it..."
+                className="w-full rounded border border-border bg-background p-2"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => previewMut.mutate()}
+                disabled={previewMut.isPending}
+                className="rounded-md border border-border px-3 py-1.5 font-medium hover:bg-muted"
+              >
+                {previewMut.isPending ? "Validating..." : "Preview & Validate"}
+              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => createTplMut.mutate()}
+                  disabled={createTplMut.isPending}
+                  className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90"
+                >
+                  {createTplMut.isPending ? "Saving..." : "Save Approved Version"}
+                </button>
+              )}
+            </div>
+
+            {previewResult && (
+              <div className="space-y-2 rounded border border-border bg-muted/30 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">
+                    Guardrail Status: {previewResult.validation.is_valid ? "Passed" : "Rejected (Fallback Applied)"}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    AI Flag: {previewResult.ai_enabled_effective ? "Enabled" : "Disabled"}
+                  </span>
+                </div>
+                {previewResult.validation.errors.length > 0 && (
+                  <ul className="list-disc pl-4 text-[11px] text-destructive">
+                    {previewResult.validation.errors.map((err, i) => (
+                      <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="whitespace-pre-wrap rounded bg-card p-2 text-xs">
+                  {previewResult.rendered_text}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "channels" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
+            <h2 className="text-sm font-semibold">AI Feature Flag &amp; Rate Limits</h2>
+            <div className="space-y-1.5">
+              <div>
+                <span className="text-muted-foreground">Global AI Feature Flag:</span>{" "}
+                <span className="font-medium">
+                  {queueStatus?.ai_enabled_global ? "Enabled" : "Disabled (Fixed Templates Only)"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Go-Live Approval:</span>{" "}
+                <span className="font-medium">
+                  {queueStatus?.go_live_approved ? "Approved" : "Pending (Sandbox/Dry-Run Enforced)"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Rate Limits (per min):</span>{" "}
+                <span>
+                  WhatsApp {queueStatus?.rate_limits_per_minute.whatsapp ?? 30} · SMS{" "}
+                  {queueStatus?.rate_limits_per_minute.sms ?? 60} · Email{" "}
+                  {queueStatus?.rate_limits_per_minute.email ?? 120}
+                </span>
+              </div>
+            </div>
+
+            <h3 className="pt-2 text-xs font-semibold">Configured Channel Providers</h3>
+            {(providersQuery.data ?? []).length === 0 ? (
+              <p className="text-muted-foreground">
+                No external credentials saved yet. Mock Sandbox and Dry-Run require zero setup.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {(providersQuery.data ?? []).map((p) => (
+                  <div key={`${p.channel}-${p.provider_name}`} className="rounded border border-border p-2.5">
+                    <div className="flex justify-between font-medium">
+                      <span>
+                        {formatChannel(p.channel)} · {p.provider_name}
+                      </span>
+                      <span>{p.has_secret ? "Secret Encrypted" : "No Secret"}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {canManage && (
+            <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
+              <h2 className="text-sm font-semibold">Configure Channel Provider (Encrypted)</h2>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={provChannel}
+                  onChange={(e) => {
+                    const ch = e.target.value;
+                    setProvChannel(ch);
+                    setProvName(
+                      ch === "email"
+                        ? "smtp_email"
+                        : ch === "sms"
+                          ? "sms_gateway"
+                          : "whatsapp_business",
+                    );
+                  }}
+                  className="rounded border border-border bg-background px-2 py-1.5"
+                >
+                  <option value="email">Email (SMTP / SES)</option>
+                  <option value="sms">SMS Gateway</option>
+                  <option value="whatsapp">WhatsApp Business</option>
+                </select>
+                <input
+                  type="text"
+                  value={provName}
+                  onChange={(e) => setProvName(e.target.value)}
+                  placeholder="Provider name"
+                  className="rounded border border-border bg-background px-2 py-1.5"
+                />
+              </div>
+              <input
+                type="text"
+                value={provHost}
+                onChange={(e) => setProvHost(e.target.value)}
+                placeholder={provChannel === "email" ? "SMTP Host (e.g. email-smtp.ap-south-1.amazonaws.com)" : "Gateway Endpoint URL"}
+                className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={provFrom}
+                  onChange={(e) => setProvFrom(e.target.value)}
+                  placeholder={provChannel === "email" ? "From Email" : "Sender ID / Phone Number ID"}
+                  className="rounded border border-border bg-background px-2 py-1.5"
+                />
+                {provChannel === "email" && (
+                  <input
+                    type="text"
+                    value={provPort}
+                    onChange={(e) => setProvPort(e.target.value)}
+                    placeholder="SMTP Port (587)"
+                    className="rounded border border-border bg-background px-2 py-1.5"
+                  />
+                )}
+              </div>
+              <input
+                type="password"
+                value={provSecret}
+                onChange={(e) => setProvSecret(e.target.value)}
+                placeholder="API Token / SMTP Password (encrypted with Fernet)"
+                className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+              />
+              <button
+                type="button"
+                onClick={() => saveProviderMut.mutate()}
+                disabled={saveProviderMut.isPending}
+                className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90"
+              >
+                {saveProviderMut.isPending ? "Encrypting & Saving..." : "Save Provider Settings"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

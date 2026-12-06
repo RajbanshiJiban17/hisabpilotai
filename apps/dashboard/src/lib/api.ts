@@ -474,6 +474,149 @@ export interface DueSnapshotResponse {
   bucket_totals: Record<string, string>;
 }
 
+export interface DeliveryEventRecord {
+  id: number;
+  notification_id: number;
+  provider_name: string;
+  provider_reference: string | null;
+  webhook_event_id: string | null;
+  event_status: string;
+  occurred_at: string;
+  payload_summary_json: Record<string, unknown>;
+}
+
+export interface NotificationRecord {
+  id: number;
+  company_id: number;
+  party_id: number;
+  party_name: string | null;
+  contact_id: number;
+  recipient: string | null;
+  policy_decision_id: number;
+  invoice_refs_json: string[];
+  channel: string;
+  stage: string;
+  language: string;
+  subject_snapshot: string | null;
+  content_snapshot: string;
+  amount_npr_snapshot: string | null;
+  due_date_snapshot: string | null;
+  template_id: number | null;
+  ai_used: boolean;
+  idempotency_key: string;
+  priority: number;
+  scheduled_at: string;
+  status: string;
+  delivery_status: string | null;
+  provider_name: string | null;
+  provider_reference: string | null;
+  failure_reason: string | null;
+  retry_count: number;
+  next_retry_at: string | null;
+  sent_at: string | null;
+  is_consolidated: boolean;
+  created_at: string;
+}
+
+export interface NotificationDetailRecord extends NotificationRecord {
+  delivery_events: DeliveryEventRecord[];
+}
+
+export interface SandboxInboxItemRecord {
+  delivery_event_id: number;
+  notification_id: number;
+  party_id: number;
+  party_name: string | null;
+  channel: string;
+  stage: string;
+  language: string;
+  recipient: string;
+  subject: string | null;
+  body: string;
+  invoice_refs: string[];
+  amount_npr: string | null;
+  provider_name: string;
+  provider_reference: string | null;
+  event_status: string;
+  occurred_at: string;
+}
+
+export interface QueueStatusRecord {
+  company_id: number;
+  send_mode: string;
+  effective_send_mode: string;
+  go_live_approved: boolean;
+  queue_paused: boolean;
+  ai_enabled_global: boolean;
+  ai_drafts_enabled_company: boolean;
+  counts_by_status: Record<string, number>;
+  counts_by_delivery_status: Record<string, number>;
+  rate_limits_per_minute: Record<string, number>;
+}
+
+export interface MessageTemplateRecord {
+  id: number;
+  company_id: number;
+  channel: string;
+  language: string;
+  stage: string;
+  version: number;
+  subject: string | null;
+  approved_content: string;
+  is_approved: boolean;
+  approved_by: number | null;
+  approved_at: string | null;
+  created_at: string;
+}
+
+export interface TemplatePreviewResult {
+  template_id: number;
+  template_version: number;
+  subject: string | null;
+  rendered_text: string;
+  ai_enabled_effective: boolean;
+  ai_used: boolean;
+  fallback_used: boolean;
+  validation: {
+    is_valid: boolean;
+    errors: string[];
+    matched_rules: string[];
+  };
+}
+
+export interface ProviderConfigRecord {
+  channel: string;
+  provider_name: string;
+  is_active: boolean;
+  key_version: number;
+  has_secret: boolean;
+  public_config: Record<string, unknown>;
+  updated_at: string;
+}
+
+export interface EnqueueNotificationsResult {
+  company_id: number;
+  policy_version: number;
+  evaluated_count: number;
+  enqueued_queued_count: number;
+  enqueued_approval_count: number;
+  skipped_duplicate_count: number;
+  consolidated_parties_count: number;
+}
+
+export interface ProcessQueueResult {
+  company_id: number;
+  queue_paused: boolean;
+  recovered_stale_locks: number;
+  claimed_count: number;
+  sent_count: number;
+  blocked_count: number;
+  retried_count: number;
+  dead_letter_count: number;
+  rate_limited_count: number;
+  skipped_duplicate_send_count: number;
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const parts = document.cookie.split("; ");
