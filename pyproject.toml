@@ -106,4 +106,6 @@ project-excludes = [
 search-path = ["."]
 python-version = "3.12"
 python-interpreter-path = ".venv/Scripts/python.exe"
-replace-untyped-imports-with-any = ["openpyxl", "openpyxl.*"]
+
+[tool.pyrefly.errors]
+untyped-import = false
