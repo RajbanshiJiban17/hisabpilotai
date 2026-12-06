@@ -59,6 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data, isLoading, error } = useQuery<AuthStatus, ApiError>({
     queryKey: ["auth", "me"],
     queryFn: () => apiFetch<AuthStatus>("/auth/me"),
+    retry: false,
   });
 
   useEffect(() => {
