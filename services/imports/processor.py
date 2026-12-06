@@ -338,8 +338,9 @@ def process_import_job(
 
     except (RowParseError, ImportSecurityError) as fatal_err:
         err_code = fatal_err.issue_code if isinstance(fatal_err, RowParseError) else fatal_err.code
+        error_summary = f"{err_code}: {fatal_err}"
         job.status = ImportStatus.FAILED
-        job.error_summary = f"{err_code}: {fatal_err}"
+        job.error_summary = error_summary
         job.finished_at = datetime.now(UTC)
         _ensure_open_exception(
             db,
@@ -348,7 +349,7 @@ def process_import_job(
             linked_entity_type="import_job",
             linked_entity_id=str(job.id),
             severity=ExceptionSeverity.HIGH,
-            details=job.error_summary,
+            details=error_summary,
         )
         AuditService.record_event(
             db,

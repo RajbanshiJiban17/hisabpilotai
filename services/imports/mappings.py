@@ -129,7 +129,7 @@ def get_active_mapping(
     mapping = ColumnMapping(
         company_id=company_id,
         dataset_type=dataset_type,
-        version=int(latest_ver) + 1,
+        version=latest_ver + 1,
         is_active=True,
         is_assumed_default=True,
         notes="ASSUMED - verify with real export",
@@ -178,7 +178,7 @@ def create_mapping_version(
     new_mapping = ColumnMapping(
         company_id=company_id,
         dataset_type=dataset_type,
-        version=int(latest_ver) + 1,
+        version=latest_ver + 1,
         is_active=activate,
         is_assumed_default=False,
         notes=notes,

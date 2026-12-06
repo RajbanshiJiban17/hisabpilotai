@@ -91,7 +91,7 @@ def create_policy_version(
             Policy.company_id == company_id
         )
     ).scalar_one()
-    next_ver = int(max_ver) + 1
+    next_ver = max_ver + 1
     now = datetime.now(UTC)
 
     before_payload: dict[str, Any] | None = None

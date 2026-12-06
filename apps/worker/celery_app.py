@@ -41,7 +41,7 @@ celery_app.conf.update(
         },
         "daily-policy-evaluation": {
             "task": "apps.worker.celery_app.run_daily_policy_evaluation",
-            "schedule": crontab(hour=2, minute=30),
+            "schedule": crontab(hour="2", minute="30"),
         },
     },
 )

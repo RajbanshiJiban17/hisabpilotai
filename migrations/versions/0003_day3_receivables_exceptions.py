@@ -19,12 +19,6 @@ down_revision: str | Sequence[str] | None = "0002_day2_sync_freshness"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-MYSQL_KWARGS = {
-    "mysql_engine": "InnoDB",
-    "mysql_charset": "utf8mb4",
-    "mysql_collate": "utf8mb4_unicode_ci",
-}
-
 
 def upgrade() -> None:
     op.add_column(
@@ -79,7 +73,9 @@ def upgrade() -> None:
             "candidate_party_id",
             name="uq_party_merge_pair",
         ),
-        **MYSQL_KWARGS,
+        mysql_engine="InnoDB",
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_unicode_ci",
     )
     op.create_index(
         "ix_party_merge_company_status",
@@ -184,7 +180,9 @@ def upgrade() -> None:
         sa.Column("event_type", sa.String(length=32), nullable=False, server_default="comment"),
         sa.Column("body", sa.Text(), nullable=False),
         sa.Column("created_at", UTCDateTimeType, nullable=False),
-        **MYSQL_KWARGS,
+        mysql_engine="InnoDB",
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_unicode_ci",
     )
     op.create_index(
         "ix_exception_comments_exc",

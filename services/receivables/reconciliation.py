@@ -232,12 +232,13 @@ def reconcile_company_payments(
             target_party_eff = _effective_party_id(party_map, target.party_id)
 
             if pay_party_eff is not None and target_party_eff != pay_party_eff:
-                pay.status = PaymentStatus.AMBIGUOUS
-                pay.confidence_level = ConfidenceLevel.LOW
-                pay.reconciliation_notes = (
+                note = (
                     f"Reference '{ref_raw}' matched invoice {target.invoice_number} "
                     "on a different party; review required."
                 )
+                pay.status = PaymentStatus.AMBIGUOUS
+                pay.confidence_level = ConfidenceLevel.LOW
+                pay.reconciliation_notes = note
                 _ensure_exception(
                     db,
                     company_id=company_id,
@@ -245,7 +246,7 @@ def reconcile_company_payments(
                     linked_entity_type="payment",
                     linked_entity_id=str(pay.id),
                     severity=ExceptionSeverity.HIGH,
-                    details=pay.reconciliation_notes,
+                    details=note,
                 )
                 ambiguous_count += 1
                 continue
@@ -254,12 +255,13 @@ def reconcile_company_payments(
                 InvoiceStatus.DISPUTED,
                 InvoiceStatus.CANCELLED,
             }:
-                pay.status = PaymentStatus.AMBIGUOUS
-                pay.confidence_level = ConfidenceLevel.HIGH
-                pay.reconciliation_notes = (
+                note = (
                     f"Matched {target.invoice_number}, but invoice is {target.status.value}; "
                     "not auto-allocated."
                 )
+                pay.status = PaymentStatus.AMBIGUOUS
+                pay.confidence_level = ConfidenceLevel.HIGH
+                pay.reconciliation_notes = note
                 _ensure_exception(
                     db,
                     company_id=company_id,
@@ -267,7 +269,7 @@ def reconcile_company_payments(
                     linked_entity_type="payment",
                     linked_entity_id=str(pay.id),
                     severity=ExceptionSeverity.HIGH,
-                    details=pay.reconciliation_notes,
+                    details=note,
                 )
                 ambiguous_count += 1
                 continue
@@ -317,24 +319,27 @@ def reconcile_company_payments(
                     pay.confidence_level = conf
 
                     if pay.unallocated_amount == ZERO:
-                        pay.reconciliation_notes = (
-                            f"Fully allocated to {target.invoice_number} (confidence={conf.value})."
+                        note = (
+                            f"Fully allocated to {target.invoice_number} "
+                            f"(confidence={conf.value})."
                         )
+                        pay.reconciliation_notes = note
                         _resolve_linked_payment_exceptions(
                             db,
                             company_id=company_id,
                             payment_id=pay.id,
                             reason="exact_reference_reconciled",
-                            notes=pay.reconciliation_notes,
+                            notes=note,
                             actor_user_id=actor_user_id,
                         )
                         matched_count += 1
                     else:
-                        pay.status = PaymentStatus.PARTIAL
-                        pay.reconciliation_notes = (
+                        note = (
                             f"Allocated {alloc_amt} to {target.invoice_number}; "
                             f"unapplied remainder {pay.unallocated_amount} requires review."
                         )
+                        pay.status = PaymentStatus.PARTIAL
+                        pay.reconciliation_notes = note
                         _ensure_exception(
                             db,
                             company_id=company_id,
@@ -342,18 +347,19 @@ def reconcile_company_payments(
                             linked_entity_type="payment",
                             linked_entity_id=str(pay.id),
                             severity=ExceptionSeverity.MEDIUM,
-                            details=pay.reconciliation_notes,
+                            details=note,
                         )
                         partial_count += 1
                     continue
 
                 # Invoice already has 0 outstanding; cannot allocate without exceeding balance
-                pay.status = PaymentStatus.AMBIGUOUS
-                pay.confidence_level = ConfidenceLevel.HIGH
-                pay.reconciliation_notes = (
+                note = (
                     f"Receipt {pay.busy_receipt_key} ({pay.unallocated_amount}) references "
                     f"{target.invoice_number}, which already has 0.00 outstanding."
                 )
+                pay.status = PaymentStatus.AMBIGUOUS
+                pay.confidence_level = ConfidenceLevel.HIGH
+                pay.reconciliation_notes = note
                 _ensure_exception(
                     db,
                     company_id=company_id,
@@ -361,7 +367,7 @@ def reconcile_company_payments(
                     linked_entity_type="payment",
                     linked_entity_id=str(pay.id),
                     severity=ExceptionSeverity.HIGH,
-                    details=pay.reconciliation_notes,
+                    details=note,
                 )
                 ambiguous_count += 1
                 continue
@@ -372,11 +378,12 @@ def reconcile_company_payments(
 
         if len(exact_candidates) > 1:
             inv_list = ", ".join(c.invoice_number for c in exact_candidates[:5])
-            pay.status = PaymentStatus.AMBIGUOUS
-            pay.confidence_level = ConfidenceLevel.LOW
-            pay.reconciliation_notes = (
+            note = (
                 f"Ambiguous reference '{ref_raw}' matched multiple invoices: {inv_list}."
             )
+            pay.status = PaymentStatus.AMBIGUOUS
+            pay.confidence_level = ConfidenceLevel.LOW
+            pay.reconciliation_notes = note
             _ensure_exception(
                 db,
                 company_id=company_id,
@@ -384,19 +391,20 @@ def reconcile_company_payments(
                 linked_entity_type="payment",
                 linked_entity_id=str(pay.id),
                 severity=ExceptionSeverity.MEDIUM,
-                details=pay.reconciliation_notes,
+                details=note,
             )
             ambiguous_count += 1
             continue
 
         # 2. Advance / unapplied deposit check (kept separately, never guessed onto an invoice)
         if any(kw in ref_upper for kw in _ADVANCE_KEYWORDS):
+            note = (
+                f"Advance / unapplied deposit ({pay.unallocated_amount}); kept separately."
+            )
             pay.is_advance = True
             pay.status = PaymentStatus.UNMATCHED
             pay.confidence_level = ConfidenceLevel.NONE
-            pay.reconciliation_notes = (
-                f"Advance / unapplied deposit ({pay.unallocated_amount}); kept separately."
-            )
+            pay.reconciliation_notes = note
             _ensure_exception(
                 db,
                 company_id=company_id,
@@ -404,7 +412,7 @@ def reconcile_company_payments(
                 linked_entity_type="payment",
                 linked_entity_id=str(pay.id),
                 severity=ExceptionSeverity.LOW,
-                details=pay.reconciliation_notes,
+                details=note,
             )
             advance_count += 1
             continue
@@ -431,12 +439,13 @@ def reconcile_company_payments(
                     if len(amt_candidates) == 1
                     else ConfidenceLevel.LOW
                 )
-                pay.status = PaymentStatus.AMBIGUOUS
-                pay.confidence_level = conf
-                pay.reconciliation_notes = (
+                note = (
                     f"Heuristic amount match ({conf.value} confidence) against [{cand_refs}]; "
                     "manual confirmation required (no silent auto-allocation)."
                 )
+                pay.status = PaymentStatus.AMBIGUOUS
+                pay.confidence_level = conf
+                pay.reconciliation_notes = note
                 _ensure_exception(
                     db,
                     company_id=company_id,
@@ -444,7 +453,7 @@ def reconcile_company_payments(
                     linked_entity_type="payment",
                     linked_entity_id=str(pay.id),
                     severity=ExceptionSeverity.MEDIUM,
-                    details=pay.reconciliation_notes,
+                    details=note,
                 )
                 ambiguous_count += 1
                 continue
@@ -604,17 +613,16 @@ def allocate_payment_manually(
 
     recalculate_invoice_balance(db, company_id=company_id, invoice=invoice)
     _sync_payment_totals(db, company_id=company_id, payment=payment)
+    manual_note = f"Manually allocated {target_amount} to {invoice.invoice_number}"
     payment.confidence_level = ConfidenceLevel.EXACT
-    payment.reconciliation_notes = (
-        f"Manually allocated {target_amount} to {invoice.invoice_number}"
-    )
+    payment.reconciliation_notes = manual_note
     if payment.unallocated_amount == ZERO:
         _resolve_linked_payment_exceptions(
             db,
             company_id=company_id,
             payment_id=payment.id,
             reason="manual_allocation",
-            notes=payment.reconciliation_notes,
+            notes=manual_note,
             actor_user_id=actor_user_id,
         )
 

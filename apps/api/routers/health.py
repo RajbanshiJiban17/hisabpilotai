@@ -31,7 +31,7 @@ def health_check(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
 
     try:
         client = Redis.from_url(settings.redis_url, socket_connect_timeout=1.0, socket_timeout=1.0)
-        redis_ok = bool(client.ping())
+        redis_ok = client.ping()
     except RedisError:
         redis_ok = False
 

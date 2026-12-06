@@ -88,3 +88,22 @@ markers = [
 [tool.bandit]
 exclude_dirs = ["tests", "apps/dashboard", "node_modules", ".venv"]
 skips = ["B101"]
+
+[tool.pyrefly]
+project-includes = ["**/*"]
+project-excludes = [
+    "**/node_modules/**",
+    "apps/dashboard/.next/**",
+    "**/.venv/**",
+    "**/.pytest_cache/**",
+    "**/.mypy_cache/**",
+    "**/.ruff_cache/**",
+    "**/.hypothesis/**",
+    "backups/**",
+    "exports/**",
+    "hisabpilot_ai.egg-info/**",
+]
+search-path = ["."]
+python-version = "3.12"
+python-interpreter-path = ".venv/Scripts/python.exe"
+replace-untyped-imports-with-any = ["openpyxl", "openpyxl.*"]
