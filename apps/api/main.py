@@ -16,6 +16,7 @@ from apps.api.routers import (
     invoices,
     parties,
     payments,
+    policies,
     reports,
     users,
 )
@@ -56,6 +57,7 @@ def create_app() -> FastAPI:
     app.include_router(payments.router)
     app.include_router(exceptions.router)
     app.include_router(reports.router)
+    app.include_router(policies.router)
 
     return app
 

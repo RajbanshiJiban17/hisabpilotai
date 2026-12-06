@@ -9,7 +9,10 @@ from celery.schedules import crontab
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from services.imports.freshness import refresh_company_freshness
+from services.policy.evaluator import evaluate_and_record_company_policies
 from shared.config import get_settings
+from shared.db.models.core import Company
 from shared.db.models.enums import NotificationStatus
 from shared.db.models.notifications import Notification
 from shared.db.session import get_session_factory
@@ -35,6 +38,10 @@ celery_app.conf.update(
         "daily-due-evaluation-heartbeat": {
             "task": "apps.worker.celery_app.worker_heartbeat",
             "schedule": crontab(minute="*/15"),
+        },
+        "daily-policy-evaluation": {
+            "task": "apps.worker.celery_app.run_daily_policy_evaluation",
+            "schedule": crontab(hour=2, minute=30),
         },
     },
 )
@@ -81,3 +88,25 @@ def worker_heartbeat() -> dict[str, str]:
         )
     logger.info("worker_heartbeat", queued_notifications=queued_count)
     return {"status": "ok", "queued_notifications": str(queued_count)}
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="apps.worker.celery_app.run_daily_policy_evaluation"
+)
+def run_daily_policy_evaluation(company_id: int | None = None) -> dict[str, object]:
+    """Evaluate active policy across active companies after scheduled import."""
+    factory = get_session_factory()
+    results: dict[int, dict[str, int]] = {}
+    with factory() as db:
+        stmt = select(Company).where(Company.status == "active")
+        if company_id is not None:
+            stmt = stmt.where(Company.id == company_id)
+        companies = list(db.execute(stmt).scalars().all())
+        for comp in companies:
+            refresh_company_freshness(db, company_id=comp.id)
+            counts = evaluate_and_record_company_policies(
+                db, company_id=comp.id, actor_user_id=None, actor_role="system"
+            )
+            results[comp.id] = counts
+            logger.info("daily_policy_evaluation", company_id=comp.id, **counts)
+    return {"companies_evaluated": len(results), "results": results}
