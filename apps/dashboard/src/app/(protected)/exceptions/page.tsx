@@ -10,6 +10,7 @@ import {
   type AuthStatus,
   type ExceptionItemRecord,
 } from "@/lib/api";
+import { formatDateTime, formatExceptionType, formatStatus } from "@/lib/format";
 
 export default function ExceptionsPage() {
   const queryClient = useQueryClient();
@@ -178,24 +179,28 @@ export default function ExceptionsPage() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="font-mono text-muted-foreground">#{exc.id}</span>
-                    <span className="font-semibold">{exc.exception_type}</span>
+                    <span className="text-muted-foreground">#{exc.id}</span>
+                    <span className="font-semibold text-sm">
+                      {formatExceptionType(exc.exception_type)}
+                    </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 font-medium ${
+                      className={`rounded-full px-2 py-0.5 font-medium capitalize ${
                         exc.severity === "critical" || exc.severity === "high"
                           ? "bg-destructive/15 text-destructive"
-                          : "bg-amber-500/15 text-amber-500"
+                          : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
                       }`}
                     >
                       {exc.severity}
                     </span>
                     {exc.escalated && (
-                      <span className="rounded bg-destructive/20 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">
-                        ESCALATED
+                      <span className="rounded-full bg-destructive/20 px-2 py-0.5 text-[10px] font-semibold text-destructive">
+                        Escalated
                       </span>
                     )}
                   </div>
-                  <span className="rounded bg-muted px-2 py-0.5 text-xs">{exc.status}</span>
+                  <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
+                    {formatStatus(exc.status)}
+                  </span>
                 </div>
                 <p className="mt-1.5 text-xs text-muted-foreground">{exc.details}</p>
                 <div className="mt-2 text-[11px] text-muted-foreground">
@@ -215,7 +220,7 @@ export default function ExceptionsPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold">
-                    Exception #{selected.id} — {selected.exception_type}
+                    {formatExceptionType(selected.exception_type)} (#{selected.id})
                   </h2>
                   <p className="mt-1 text-xs text-muted-foreground">{selected.details}</p>
                 </div>
@@ -297,7 +302,7 @@ export default function ExceptionsPage() {
                           <span className="font-semibold text-foreground">
                             {c.author_name || "System"} • {c.event_type}
                           </span>
-                          <span>{new Date(c.created_at).toLocaleString()}</span>
+                          <span>{formatDateTime(c.created_at)}</span>
                         </div>
                         <div className="mt-0.5">{c.body}</div>
                       </div>

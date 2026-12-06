@@ -12,6 +12,7 @@ import {
   type PartyMergeReviewRecord,
   type PartySummaryRecord,
 } from "@/lib/api";
+import { formatNpr, formatStatus } from "@/lib/format";
 
 export default function PartiesPage() {
   const queryClient = useQueryClient();
@@ -300,17 +301,17 @@ export default function PartiesPage() {
                     {party.primary_phone || party.primary_email || "Missing contact"}
                   </td>
                   <td className="px-4 py-2.5 text-xs">{party.open_invoice_count}</td>
-                  <td className="px-4 py-2.5 font-mono font-semibold">
-                    {party.total_outstanding}
+                  <td className="px-4 py-2.5 tabular-nums font-semibold">
+                    {formatNpr(party.total_outstanding)}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-emerald-500">
-                    {party.unapplied_credit}
+                  <td className="px-4 py-2.5 tabular-nums text-xs text-emerald-600 dark:text-emerald-400">
+                    {formatNpr(party.unapplied_credit)}
                   </td>
                   <td className="px-4 py-2.5 text-xs space-x-1">
-                    <span className="rounded bg-muted px-1.5 py-0.5">{party.status}</span>
+                    <span className="rounded-full bg-muted px-2 py-0.5">{formatStatus(party.status)}</span>
                     {(party.opted_out || party.dnc_active) && (
-                      <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-destructive">
-                        DNC/Opt-out
+                      <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive">
+                        Do Not Contact
                       </span>
                     )}
                   </td>

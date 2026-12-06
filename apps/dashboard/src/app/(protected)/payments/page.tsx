@@ -13,6 +13,7 @@ import {
   type PaymentRecord,
   type ReconcileRunRecord,
 } from "@/lib/api";
+import { formatNpr, formatShortDate, formatStatus } from "@/lib/format";
 
 export default function PaymentsPage() {
   const queryClient = useQueryClient();
@@ -278,31 +279,35 @@ export default function PaymentsPage() {
               payments.map((pay) => (
                 <tr key={pay.id} className="border-b border-border last:border-none hover:bg-muted/30">
                   <td className="px-4 py-2.5">
-                    <div className="font-mono text-xs font-semibold">{pay.busy_receipt_key}</div>
-                    <div className="text-[11px] text-muted-foreground">{pay.payment_date}</div>
+                    <div className="text-xs font-semibold">{pay.busy_receipt_key}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {formatShortDate(pay.payment_date)}
+                    </div>
                   </td>
                   <td className="px-4 py-2.5 text-xs">
                     <div className="font-medium">{pay.party_name || "Unknown Party"}</div>
                     <div className="text-muted-foreground">{pay.party_code || "—"}</div>
                   </td>
                   <td className="px-4 py-2.5 text-xs">{pay.reference || "—"}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs">{pay.amount}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs font-semibold">
-                    {pay.unallocated_amount}
+                  <td className="px-4 py-2.5 tabular-nums text-xs">
+                    {formatNpr(pay.amount)}
+                  </td>
+                  <td className="px-4 py-2.5 tabular-nums text-xs font-semibold">
+                    {formatNpr(pay.unallocated_amount)}
                   </td>
                   <td className="px-4 py-2.5 text-xs space-y-1">
                     <div className="flex flex-wrap gap-1">
-                      <span className="rounded-full bg-muted px-2 py-0.5 font-medium">
-                        {pay.status}
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium">
+                        {formatStatus(pay.status)}
                       </span>
                       {pay.confidence_level && (
-                        <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
-                          {pay.confidence_level}
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-primary capitalize">
+                          {pay.confidence_level} match
                         </span>
                       )}
                       {pay.is_advance && (
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-500">
-                          advance
+                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-600 dark:text-amber-400">
+                          Advance Deposit
                         </span>
                       )}
                     </div>

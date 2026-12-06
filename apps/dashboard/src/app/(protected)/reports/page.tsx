@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Receipt } from "lucide-react";
 
 import { ApiError, apiFetch, type ReconciliationReportRecord } from "@/lib/api";
+import { formatAgingBucket, formatNpr, formatShortDate } from "@/lib/format";
 
 export default function ReportsPage() {
   const [asOfDate, setAsOfDate] = useState("");
@@ -32,12 +33,12 @@ export default function ReportsPage() {
             <Receipt className="h-6 w-6 text-primary" />
             Reconciliation Report
           </h1>
-          <p className="text-xs text-muted-foreground">
-            Party-wise and invoice-wise totals reconciled to BUSY source exports for the selected as-of date.
+          <p className="text-sm text-muted-foreground">
+            Customer and bill totals compared directly against your BUSY export for the selected date.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs text-muted-foreground" htmlFor="as-of-date">
+          <label className="text-xs font-medium text-muted-foreground" htmlFor="as-of-date">
             As-of Date
           </label>
           <input
@@ -45,7 +46,7 @@ export default function ReportsPage() {
             type="date"
             value={asOfDate}
             onChange={(e) => setAsOfDate(e.target.value)}
-            className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs"
+            className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm"
           />
         </div>
       </div>
@@ -57,38 +58,51 @@ export default function ReportsPage() {
       ) : (
         <>
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-border bg-card p-4">
-              <div className="text-xs text-muted-foreground">Gross Invoiced ({data.totals.total_invoices_count})</div>
-              <div className="mt-1 font-mono text-lg font-bold">
-                NPR {data.totals.gross_invoice_amount}
+            <div className="rounded-xl border border-border bg-card p-5">
+              <div className="text-xs font-medium text-muted-foreground">
+                Total Billed ({data.totals.total_invoices_count.toLocaleString("en-IN")} bills)
+              </div>
+              <div className="mt-1.5 text-lg font-bold">
+                {formatNpr(data.totals.gross_invoice_amount)}
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                As of {formatShortDate(data.totals.as_of_date)}
               </div>
             </div>
-            <div className="rounded-xl border border-border bg-card p-4">
-              <div className="text-xs text-muted-foreground">Computed Net Outstanding</div>
-              <div className="mt-1 font-mono text-lg font-bold text-primary">
-                NPR {data.totals.computed_net_outstanding}
+
+            <div className="rounded-xl border border-border bg-card p-5">
+              <div className="text-xs font-medium text-muted-foreground">Net Outstanding</div>
+              <div className="mt-1.5 text-lg font-bold text-primary">
+                {formatNpr(data.totals.computed_net_outstanding)}
               </div>
-              <div className="mt-1 text-[11px] text-muted-foreground">
-                BUSY Exported Pending: {data.totals.busy_exported_pending_amount}
-              </div>
-            </div>
-            <div className="rounded-xl border border-border bg-card p-4">
-              <div className="text-xs text-muted-foreground">Allocated Receipts + Credits</div>
-              <div className="mt-1 font-mono text-lg font-bold text-emerald-500">
-                NPR {data.totals.total_allocations_applied}
-              </div>
-              <div className="mt-1 text-[11px] text-muted-foreground">
-                Linked Credits: {data.totals.total_linked_credits} • Unlinked Adj: {data.totals.total_unlinked_adjustments}
+              <div className="mt-1 text-xs text-muted-foreground">
+                BUSY Pending: {formatNpr(data.totals.busy_exported_pending_amount)}
               </div>
             </div>
-            <div className="rounded-xl border border-border bg-card p-4">
-              <div className="text-xs text-muted-foreground">Unapplied / Advance Receipts</div>
-              <div className="mt-1 font-mono text-lg font-bold text-amber-500">
-                NPR {data.totals.total_unapplied_receipts}
+
+            <div className="rounded-xl border border-border bg-card p-5">
+              <div className="text-xs font-medium text-muted-foreground">
+                Receipts Matched + Credits
               </div>
-              <div className="mt-1 text-[11px] text-muted-foreground">
-                Advances: {data.totals.total_advance_receipts} •{" "}
-                {data.totals.reconciliation_balanced ? "Balanced ✓" : "Check Variance"}
+              <div className="mt-1.5 text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                {formatNpr(data.totals.total_allocations_applied)}
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                Credits: {formatNpr(data.totals.total_linked_credits)} • Unlinked:{" "}
+                {formatNpr(data.totals.total_unlinked_adjustments)}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-5">
+              <div className="text-xs font-medium text-muted-foreground">
+                Unapplied & Advance Receipts
+              </div>
+              <div className="mt-1.5 text-lg font-bold text-amber-600 dark:text-amber-400">
+                {formatNpr(data.totals.total_unapplied_receipts)}
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                Advances: {formatNpr(data.totals.total_advance_receipts)} •{" "}
+                {data.totals.reconciliation_balanced ? "Ledger Balanced ✓" : "Check Variance"}
               </div>
             </div>
           </section>
@@ -97,24 +111,24 @@ export default function ReportsPage() {
             <button
               type="button"
               onClick={() => setViewMode("party")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+              className={`rounded-lg px-4 py-2 text-xs font-semibold ${
                 viewMode === "party"
                   ? "bg-primary text-primary-foreground"
                   : "border border-border bg-card hover:bg-muted"
               }`}
             >
-              Party-wise Totals ({data.party_rows.length})
+              Customer Summary ({data.party_rows.length})
             </button>
             <button
               type="button"
               onClick={() => setViewMode("invoice")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+              className={`rounded-lg px-4 py-2 text-xs font-semibold ${
                 viewMode === "invoice"
                   ? "bg-primary text-primary-foreground"
                   : "border border-border bg-card hover:bg-muted"
               }`}
             >
-              Invoice-wise Breakdown ({data.invoice_rows.length})
+              Bill-by-Bill Breakdown ({data.invoice_rows.length})
             </button>
           </div>
 
@@ -123,35 +137,45 @@ export default function ReportsPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-2.5">Party</th>
-                    <th className="px-4 py-2.5">Bills</th>
-                    <th className="px-4 py-2.5">Gross Bill</th>
-                    <th className="px-4 py-2.5">Allocated</th>
-                    <th className="px-4 py-2.5">Credits</th>
-                    <th className="px-4 py-2.5">Computed Out.</th>
-                    <th className="px-4 py-2.5">BUSY Pending</th>
-                    <th className="px-4 py-2.5">Unapplied / Adv</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Bills</th>
+                    <th className="px-4 py-3 text-right">Billed</th>
+                    <th className="px-4 py-3 text-right">Matched Paid</th>
+                    <th className="px-4 py-3 text-right">Credits</th>
+                    <th className="px-4 py-3 text-right">Net Balance</th>
+                    <th className="px-4 py-3 text-right">BUSY Export</th>
+                    <th className="px-4 py-3 text-right">Unapplied / Advance</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.party_rows.map((r) => (
-                    <tr key={r.party_id} className="border-b border-border last:border-none">
-                      <td className="px-4 py-2.5 text-xs">
+                    <tr
+                      key={r.party_id}
+                      className="border-b border-border last:border-none hover:bg-muted/30"
+                    >
+                      <td className="px-4 py-3">
                         <div className="font-medium">{r.display_name}</div>
-                        <div className="text-muted-foreground">{r.busy_party_code}</div>
+                        <div className="text-xs text-muted-foreground">{r.busy_party_code}</div>
                       </td>
-                      <td className="px-4 py-2.5 text-xs">{r.invoice_count}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.gross_invoice_amount}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-emerald-500">
-                        {r.allocated_amount}
+                      <td className="px-4 py-3 text-sm">{r.invoice_count}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {formatNpr(r.gross_invoice_amount, false)}
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.linked_credit_amount}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs font-semibold">
-                        {r.computed_outstanding}
+                      <td className="px-4 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
+                        {formatNpr(r.allocated_amount, false)}
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.busy_pending_amount}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-amber-500">
-                        {r.unapplied_payment_amount} / {r.advance_amount}
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {formatNpr(r.linked_credit_amount, false)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums font-semibold">
+                        {formatNpr(r.computed_outstanding)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                        {formatNpr(r.busy_pending_amount, false)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-xs text-amber-600 dark:text-amber-400">
+                        {formatNpr(r.unapplied_payment_amount, false)} /{" "}
+                        {formatNpr(r.advance_amount, false)}
                       </td>
                     </tr>
                   ))}
@@ -163,32 +187,49 @@ export default function ReportsPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-2.5">Invoice</th>
-                    <th className="px-4 py-2.5">Party</th>
-                    <th className="px-4 py-2.5">Aging</th>
-                    <th className="px-4 py-2.5">Bill</th>
-                    <th className="px-4 py-2.5">Allocated</th>
-                    <th className="px-4 py-2.5">Computed Out.</th>
-                    <th className="px-4 py-2.5">BUSY Pending</th>
-                    <th className="px-4 py-2.5">Variance</th>
+                    <th className="px-4 py-3">Invoice</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Ageing Status</th>
+                    <th className="px-4 py-3 text-right">Billed</th>
+                    <th className="px-4 py-3 text-right">Paid</th>
+                    <th className="px-4 py-3 text-right">Net Balance</th>
+                    <th className="px-4 py-3 text-right">BUSY Pending</th>
+                    <th className="px-4 py-3 text-right">Difference</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.invoice_rows.slice(0, 200).map((r) => (
-                    <tr key={r.invoice_id} className="border-b border-border last:border-none">
-                      <td className="px-4 py-2.5 text-xs">
+                    <tr
+                      key={r.invoice_id}
+                      className="border-b border-border last:border-none hover:bg-muted/30"
+                    >
+                      <td className="px-4 py-3">
                         <div className="font-medium">{r.invoice_number}</div>
-                        <div className="text-muted-foreground">{r.invoice_date}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {formatShortDate(r.invoice_date)}
+                        </div>
                       </td>
-                      <td className="px-4 py-2.5 text-xs">{r.party_name}</td>
-                      <td className="px-4 py-2.5 text-xs">{r.aging_bucket}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.invoice_amount}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.allocated_amount}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs font-semibold">
-                        {r.computed_outstanding}
+                      <td className="px-4 py-3 text-sm">{r.party_name}</td>
+                      <td className="px-4 py-3">
+                        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
+                          {formatAgingBucket(r.aging_bucket)}
+                        </span>
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.busy_pending_amount}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.variance_vs_busy}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {formatNpr(r.invoice_amount, false)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
+                        {formatNpr(r.allocated_amount, false)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums font-semibold">
+                        {formatNpr(r.computed_outstanding)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                        {formatNpr(r.busy_pending_amount, false)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-xs">
+                        {formatNpr(r.variance_vs_busy, false)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -10,6 +10,7 @@ import {
   type AuthStatus,
   type InvoiceRecord,
 } from "@/lib/api";
+import { formatAgingBucket, formatNpr, formatShortDate, formatStatus } from "@/lib/format";
 
 export default function InvoicesPage() {
   const queryClient = useQueryClient();
@@ -170,29 +171,34 @@ export default function InvoicesPage() {
                     <div className="text-xs text-muted-foreground">{inv.party_code}</div>
                   </td>
                   <td className="px-4 py-2.5 text-xs">
-                    <div>{inv.due_date ?? "Missing"}</div>
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
-                      {inv.aging_bucket}
-                      {inv.days_overdue > 0 ? ` (${inv.days_overdue}d)` : ""}
+                    <div>{formatShortDate(inv.due_date)}</div>
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                      {formatAgingBucket(inv.aging_bucket)}
                     </span>
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-xs">{inv.invoice_amount}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-emerald-500">
-                    {inv.allocated_amount}
+                  <td className="px-4 py-2.5 tabular-nums text-xs">
+                    {formatNpr(inv.invoice_amount, false)}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-xs">{inv.linked_adjustment_net}</td>
-                  <td className="px-4 py-2.5 font-mono font-semibold">{inv.outstanding_amount}</td>
+                  <td className="px-4 py-2.5 tabular-nums text-xs text-emerald-600 dark:text-emerald-400">
+                    {formatNpr(inv.allocated_amount, false)}
+                  </td>
+                  <td className="px-4 py-2.5 tabular-nums text-xs">
+                    {formatNpr(inv.linked_adjustment_net, false)}
+                  </td>
+                  <td className="px-4 py-2.5 tabular-nums font-semibold">
+                    {formatNpr(inv.outstanding_amount)}
+                  </td>
                   <td className="px-4 py-2.5 text-xs">
                     <span
-                      className={`rounded-full px-2 py-0.5 font-medium ${
+                      className={`rounded-full px-2.5 py-0.5 font-medium ${
                         inv.is_disputed
                           ? "bg-destructive/15 text-destructive"
                           : inv.status === "paid"
-                            ? "bg-emerald-500/15 text-emerald-500"
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                             : "bg-muted text-foreground"
                       }`}
                     >
-                      {inv.status}
+                      {formatStatus(inv.status)}
                     </span>
                   </td>
                   {canDispute && (

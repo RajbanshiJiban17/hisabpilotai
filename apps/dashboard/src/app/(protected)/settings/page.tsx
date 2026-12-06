@@ -16,10 +16,20 @@ import {
   type PolicySimulationDecision,
   type PolicySimulationResponse,
 } from "@/lib/api";
+import {
+  formatAgingBucket,
+  formatDateTime,
+  formatDecision,
+  formatNpr,
+  formatReason,
+  formatShortDate,
+  formatStage,
+  formatStepName,
+} from "@/lib/format";
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"policy" | "simulator" | "holidays">("simulator");
+  const [tab, setTab] = useState<"simulator" | "policy" | "holidays">("simulator");
 
   // Policy Editor state
   const [quietStart, setQuietStart] = useState("20:00");
@@ -150,7 +160,7 @@ export default function SettingsPage() {
     },
     onSuccess: (res) => {
       setErrorMsg(null);
-      setFeedback(`Created and activated Policy v${res.version}.`);
+      setFeedback(`Saved and activated Policy v${res.version}.`);
       void queryClient.invalidateQueries({ queryKey: ["policies"] });
     },
     onError: (err: Error) => setErrorMsg(err.message),
@@ -161,7 +171,7 @@ export default function SettingsPage() {
       apiFetch<PolicyRecord>(`/policies/${version}/activate`, { method: "POST" }),
     onSuccess: (res) => {
       setErrorMsg(null);
-      setFeedback(`Activated / rolled back to Policy v${res.version}.`);
+      setFeedback(`Switched active policy to v${res.version}.`);
       void queryClient.invalidateQueries({ queryKey: ["policies"] });
     },
     onError: (err: Error) => setErrorMsg(err.message),
@@ -169,7 +179,6 @@ export default function SettingsPage() {
 
   const simulateMutation = useMutation({
     mutationFn: () => {
-      // Interpret picker value as Asia/Kathmandu (+05:45)
       const isoLocal = `${simDateTime}:00+05:45`;
       return apiFetch<PolicySimulationResponse>("/policies/simulate", {
         method: "POST",
@@ -189,11 +198,14 @@ export default function SettingsPage() {
   });
 
   const evaluateNowMutation = useMutation({
-    mutationFn: () => apiFetch<{ evaluated_count: number; policy_version: number }>("/policies/evaluate-now", { method: "POST" }),
+    mutationFn: () =>
+      apiFetch<{ evaluated_count: number; policy_version: number }>("/policies/evaluate-now", {
+        method: "POST",
+      }),
     onSuccess: (res) => {
       setErrorMsg(null);
       setFeedback(
-        `Evaluated ${res.evaluated_count} due/overdue accounts against Policy v${res.policy_version}.`,
+        `Saved policy decisions for ${res.evaluated_count} open customer accounts (Policy v${res.policy_version}).`,
       );
     },
     onError: (err: Error) => setErrorMsg(err.message),
@@ -211,7 +223,7 @@ export default function SettingsPage() {
       }),
     onSuccess: () => {
       setErrorMsg(null);
-      setFeedback("Holiday added.");
+      setFeedback("Holiday added to calendar.");
       void queryClient.invalidateQueries({ queryKey: ["policies", "holidays"] });
     },
     onError: (err: Error) => setErrorMsg(err.message),
@@ -221,7 +233,7 @@ export default function SettingsPage() {
     mutationFn: (id: number) => apiFetch(`/policies/holidays/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       setErrorMsg(null);
-      setFeedback("Holiday deleted.");
+      setFeedback("Holiday removed.");
       void queryClient.invalidateQueries({ queryKey: ["policies", "holidays"] });
     },
     onError: (err: Error) => setErrorMsg(err.message),
@@ -233,11 +245,11 @@ export default function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <Settings className="h-6 w-6 text-primary" />
-            Policy Engine, Simulator & Settings
+            Reminder Policy & Settings
           </h1>
-          <p className="text-xs text-muted-foreground">
-            Active Policy: {activePolicy ? `v${activePolicy.version}` : "Loading..."} •
-            Deterministic PDF §5.3 evaluation in company timezone.
+          <p className="text-sm text-muted-foreground">
+            Control when customers are reminded, test scenarios safely without sending messages, and manage holidays.
+            {activePolicy ? ` Active rules: Version ${activePolicy.version}.` : ""}
           </p>
         </div>
         {canManagePolicy && (
@@ -245,15 +257,15 @@ export default function SettingsPage() {
             type="button"
             onClick={() => evaluateNowMutation.mutate()}
             disabled={evaluateNowMutation.isPending}
-            className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-muted"
+            className="rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-medium hover:bg-muted"
           >
-            Run Daily Evaluation Snapshot
+            Save Today&apos;s Evaluation Snapshot
           </button>
         )}
       </div>
 
       {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-500">
+        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-600 dark:text-emerald-400">
           {feedback}
         </div>
       )}
@@ -267,35 +279,35 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setTab("simulator")}
-          className={`rounded-lg px-3.5 py-2 text-xs font-medium ${
+          className={`rounded-lg px-4 py-2 text-xs font-semibold ${
             tab === "simulator"
               ? "bg-primary text-primary-foreground"
               : "border border-border bg-card hover:bg-muted"
           }`}
         >
-          Policy Simulator (Dry Run)
+          Test Policy (Simulator)
         </button>
         <button
           type="button"
           onClick={() => setTab("policy")}
-          className={`rounded-lg px-3.5 py-2 text-xs font-medium ${
+          className={`rounded-lg px-4 py-2 text-xs font-semibold ${
             tab === "policy"
               ? "bg-primary text-primary-foreground"
               : "border border-border bg-card hover:bg-muted"
           }`}
         >
-          Policy Editor & Versions ({policies.length})
+          Rules & Version History ({policies.length})
         </button>
         <button
           type="button"
           onClick={() => setTab("holidays")}
-          className={`rounded-lg px-3.5 py-2 text-xs font-medium ${
+          className={`rounded-lg px-4 py-2 text-xs font-semibold ${
             tab === "holidays"
               ? "bg-primary text-primary-foreground"
               : "border border-border bg-card hover:bg-muted"
           }`}
         >
-          Holidays & Ageing Snapshot
+          Holidays & Overdue Summary
         </button>
       </div>
 
@@ -303,66 +315,71 @@ export default function SettingsPage() {
         <div className="space-y-5">
           <section className="rounded-xl border border-border bg-card p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">
-                Simulate &ldquo;What happens on Date X for Party Y&rdquo; (Zero Notifications Created)
-              </h2>
-              <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <div>
+                <h2 className="text-sm font-semibold">
+                  Preview Customer Decisions (Safe Dry Run)
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Pick any date and time to see which customers will receive reminders, need approval, or be paused. No messages are sent.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setSimDateTime("2026-11-22T10:30")}
-                  className="rounded border border-border px-2 py-1 hover:bg-muted"
+                  className="rounded-md border border-border px-2.5 py-1 hover:bg-muted"
                 >
                   Working Day 10:30
                 </button>
                 <button
                   type="button"
                   onClick={() => setSimDateTime("2026-11-21T10:30")}
-                  className="rounded border border-border px-2 py-1 hover:bg-muted"
+                  className="rounded-md border border-border px-2.5 py-1 hover:bg-muted"
                 >
-                  Saturday (Weekly Off)
+                  Saturday (Off Day)
                 </button>
                 <button
                   type="button"
                   onClick={() => setSimDateTime("2026-11-22T21:30")}
-                  className="rounded border border-border px-2 py-1 hover:bg-muted"
+                  className="rounded-md border border-border px-2.5 py-1 hover:bg-muted"
                 >
-                  Quiet Hours 21:30
+                  Night Quiet Hours (21:30)
                 </button>
                 <button
                   type="button"
                   onClick={() => setSimDateTime("2026-04-14T10:30")}
-                  className="rounded border border-border px-2 py-1 hover:bg-muted"
+                  className="rounded-md border border-border px-2.5 py-1 hover:bg-muted"
                 >
-                  Nepali New Year Holiday
+                  Public Holiday
                 </button>
               </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="text-xs text-muted-foreground block mb-1">
-                  Local Date & Time (Nepal +05:45)
+                <label className="text-xs font-medium text-muted-foreground block mb-1">
+                  Test Date & Time (Nepal Time)
                 </label>
                 <input
                   type="datetime-local"
                   value={simDateTime}
                   onChange={(e) => setSimDateTime(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="text-xs text-muted-foreground block mb-1">
-                  Party (optional — blank = first 50)
+                <label className="text-xs font-medium text-muted-foreground block mb-1">
+                  Customer (optional)
                 </label>
                 <select
                   value={simPartyId}
                   onChange={(e) => setSimPartyId(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 >
-                  <option value="">All sample parties (50)</option>
+                  <option value="">First 50 Customers</option>
                   {parties.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.busy_party_code} — {p.display_name}
+                      {p.display_name} ({p.busy_party_code})
                     </option>
                   ))}
                 </select>
@@ -372,10 +389,10 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => simulateMutation.mutate()}
                   disabled={simulateMutation.isPending}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
                 >
-                  <Play className="h-3.5 w-3.5" />
-                  Run Simulation
+                  <Play className="h-4 w-4" />
+                  Run Preview
                 </button>
               </div>
             </div>
@@ -386,8 +403,10 @@ export default function SettingsPage() {
               <div className="grid gap-3 sm:grid-cols-4">
                 {(["eligible", "approval_required", "scheduled", "blocked"] as const).map((k) => (
                   <div key={k} className="rounded-xl border border-border bg-card p-4">
-                    <div className="text-xs uppercase text-muted-foreground">{k}</div>
-                    <div className="mt-1 text-xl font-bold">
+                    <div className="text-xs font-medium text-muted-foreground">
+                      {formatDecision(k)}
+                    </div>
+                    <div className="mt-1 text-2xl font-bold">
                       {simResult.summary_counts[k] ?? 0}
                     </div>
                   </div>
@@ -395,14 +414,14 @@ export default function SettingsPage() {
               </div>
 
               <div className="grid gap-5 lg:grid-cols-2">
-                <section className="rounded-xl border border-border bg-card overflow-x-auto max-h-[500px] overflow-y-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-border bg-muted/40 uppercase text-muted-foreground">
+                <section className="rounded-xl border border-border bg-card overflow-x-auto max-h-[520px] overflow-y-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
                       <tr>
-                        <th className="px-3 py-2">Party</th>
-                        <th className="px-3 py-2">Amount</th>
-                        <th className="px-3 py-2">Stage / Bucket</th>
-                        <th className="px-3 py-2">Decision & Reasons</th>
+                        <th className="px-4 py-2.5">Customer</th>
+                        <th className="px-4 py-2.5 text-right">Due Balance</th>
+                        <th className="px-4 py-2.5">Stage</th>
+                        <th className="px-4 py-2.5">Result</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -414,31 +433,35 @@ export default function SettingsPage() {
                             selectedSimItem?.party_id === d.party_id ? "bg-muted/60" : ""
                           }`}
                         >
-                          <td className="px-3 py-2">
-                            <div className="font-medium">{d.party_name}</div>
-                            <div className="text-muted-foreground">{d.party_code}</div>
+                          <td className="px-4 py-2.5">
+                            <div className="font-medium text-sm">{d.party_name}</div>
+                            <div className="text-xs text-muted-foreground">{d.party_code}</div>
                           </td>
-                          <td className="px-3 py-2 font-mono">{d.outstanding_amount}</td>
-                          <td className="px-3 py-2">
-                            <div>{d.stage ?? "—"}</div>
-                            <div className="text-muted-foreground">{d.aging_bucket}</div>
+                          <td className="px-4 py-2.5 text-right tabular-nums text-xs font-medium">
+                            {formatNpr(d.outstanding_amount)}
                           </td>
-                          <td className="px-3 py-2">
+                          <td className="px-4 py-2.5 text-xs">
+                            <div className="font-medium">{formatStage(d.stage)}</div>
+                            <div className="text-muted-foreground">
+                              {formatAgingBucket(d.aging_bucket)}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs">
                             <span
-                              className={`rounded-full px-2 py-0.5 font-semibold ${
+                              className={`inline-block rounded-full px-2.5 py-0.5 font-semibold ${
                                 d.decision === "eligible"
-                                  ? "bg-emerald-500/15 text-emerald-500"
+                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                                   : d.decision === "approval_required"
-                                    ? "bg-amber-500/15 text-amber-500"
+                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
                                     : d.decision === "scheduled"
-                                      ? "bg-blue-500/15 text-blue-500"
+                                      ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
                                       : "bg-destructive/15 text-destructive"
                               }`}
                             >
-                              {d.decision}
+                              {formatDecision(d.decision)}
                             </span>
-                            <div className="mt-1 text-[11px] text-muted-foreground">
-                              {d.reasons.join(", ")}
+                            <div className="mt-1 text-muted-foreground">
+                              {d.reasons.map(formatReason).join("; ")}
                             </div>
                           </td>
                         </tr>
@@ -447,45 +470,46 @@ export default function SettingsPage() {
                   </table>
                 </section>
 
-                <section className="rounded-xl border border-border bg-card p-4 space-y-3">
+                <section className="rounded-xl border border-border bg-card p-5 space-y-4">
                   {selectedSimItem ? (
                     <>
-                      <div className="text-sm font-semibold">
-                        PDF §5.3 Trace — {selectedSimItem.party_code} ({selectedSimItem.decision})
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        Channel: {selectedSimItem.selected_channel ?? "none"} • Lang:{" "}
-                        {selectedSimItem.language} • Idempotency:{" "}
-                        <span className="font-mono">
-                          {selectedSimItem.idempotency_key.slice(0, 14)}...
-                        </span>
+                      <div>
+                        <h3 className="text-base font-semibold">
+                          Why &ldquo;{formatDecision(selectedSimItem.decision)}&rdquo; —{" "}
+                          {selectedSimItem.party_name}
+                        </h3>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Channel: {selectedSimItem.selected_channel ?? "None"} • Language:{" "}
+                          {selectedSimItem.language.toUpperCase()} • Balance:{" "}
+                          {formatNpr(selectedSimItem.outstanding_amount)}
+                        </p>
                       </div>
                       <div className="space-y-2">
                         {selectedSimItem.step_trace.map((st) => (
                           <div
                             key={st.step_no}
-                            className="rounded border border-border bg-background px-3 py-2 text-xs"
+                            className="rounded-lg border border-border bg-background px-3.5 py-2.5 text-xs"
                           >
-                            <div className="flex items-center justify-between font-medium">
-                              <span>
-                                {st.step_no}. {st.check_name}
-                              </span>
+                            <div className="flex items-center justify-between font-semibold">
+                              <span>{formatStepName(st.check_name)}</span>
                               <span
                                 className={
-                                  st.passed ? "text-emerald-500" : "text-amber-500"
+                                  st.passed
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-amber-600 dark:text-amber-400"
                                 }
                               >
-                                {st.outcome}
+                                {st.passed ? "Passed" : formatDecision(st.outcome)}
                               </span>
                             </div>
-                            <div className="mt-0.5 text-muted-foreground">{st.detail}</div>
+                            <div className="mt-1 text-muted-foreground">{st.detail}</div>
                           </div>
                         ))}
                       </div>
                     </>
                   ) : (
-                    <div className="text-xs text-muted-foreground">
-                      Select a simulation row to inspect the PDF §5.3 check trace.
+                    <div className="text-sm text-muted-foreground">
+                      Click any customer on the left to see step-by-step why that decision was made.
                     </div>
                   )}
                 </section>
@@ -498,100 +522,102 @@ export default function SettingsPage() {
       {tab === "policy" && (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-border bg-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold">
-              Configure Policy Rules {canManagePolicy ? "(Saves New Audited Version)" : "(Read-only)"}
+            <h2 className="text-base font-semibold">
+              Reminder Rules {canManagePolicy ? "(Saves New Version)" : "(Read Only)"}
             </h2>
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
               <label className="space-y-1">
-                <span className="text-muted-foreground">Quiet Hours Start</span>
+                <span className="font-medium text-muted-foreground">Quiet Hours Start</span>
                 <input
                   value={quietStart}
                   onChange={(e) => setQuietStart(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Quiet Hours End</span>
+                <span className="font-medium text-muted-foreground">Quiet Hours End</span>
                 <input
                   value={quietEnd}
                   onChange={(e) => setQuietEnd(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Send Window Start</span>
+                <span className="font-medium text-muted-foreground">Daytime Window Start</span>
                 <input
                   value={sendStart}
                   onChange={(e) => setSendStart(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Send Window End</span>
+                <span className="font-medium text-muted-foreground">Daytime Window End</span>
                 <input
                   value={sendEnd}
                   onChange={(e) => setSendEnd(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Min Outstanding (NPR)</span>
+                <span className="font-medium text-muted-foreground">Minimum Due (NPR)</span>
                 <input
                   value={minOut}
                   onChange={(e) => setMinOut(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Approval Threshold (NPR)</span>
+                <span className="font-medium text-muted-foreground">
+                  Owner Approval Above (NPR)
+                </span>
                 <input
                   value={autoMax}
                   onChange={(e) => setAutoMax(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Cooldown Days</span>
+                <span className="font-medium text-muted-foreground">Cooldown Days</span>
                 <input
                   type="number"
                   value={cooldownDays}
                   onChange={(e) => setCooldownDays(Number(e.target.value))}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Max Reminders / 30 Days</span>
+                <span className="font-medium text-muted-foreground">Max Reminders / 30 Days</span>
                 <input
                   type="number"
                   value={max30d}
                   onChange={(e) => setMax30d(Number(e.target.value))}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Weekly Off Days</span>
+                <span className="font-medium text-muted-foreground">Weekly Off Day(s)</span>
                 <input
                   value={weeklyOff}
                   onChange={(e) => setWeeklyOff(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-muted-foreground">Ageing Buckets</span>
+                <span className="font-medium text-muted-foreground">Overdue Ageing Buckets</span>
                 <input
                   value={bucketsText}
                   onChange={(e) => setBucketsText(e.target.value)}
-                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
               </label>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs">
+            <label className="inline-flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={pauseStale}
                 onChange={(e) => setPauseStale(e.target.checked)}
               />
-              Pause financial reminders automatically when BUSY sync data is stale
+              Automatically pause reminders if BUSY sync is overdue
             </label>
             {canManagePolicy && (
               <div>
@@ -599,41 +625,41 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => createVersionMutation.mutate()}
                   disabled={createVersionMutation.isPending}
-                  className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
                 >
-                  Save & Activate New Policy Version
+                  Save & Activate New Version
                 </button>
               </div>
             )}
           </section>
 
           <section className="rounded-xl border border-border bg-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold">Version History, Rollback & Diff</h2>
-            <div className="divide-y divide-border rounded border border-border bg-background">
+            <h2 className="text-base font-semibold">Saved Policy Versions</h2>
+            <div className="divide-y divide-border rounded-lg border border-border bg-background">
               {policies.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between px-3 py-2.5 text-xs"
+                  className="flex items-center justify-between px-4 py-3 text-sm"
                 >
                   <div>
-                    <span className="font-semibold">Version v{p.version}</span>
+                    <span className="font-semibold">Version {p.version}</span>
                     {p.is_active && (
-                      <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-500">
-                        ACTIVE
+                      <span className="ml-2 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                        Active
                       </span>
                     )}
-                    <div className="text-[11px] text-muted-foreground">
-                      Created {new Date(p.created_at).toLocaleString()}
+                    <div className="text-xs text-muted-foreground">
+                      Created {formatDateTime(p.created_at)}
                     </div>
                   </div>
                   {canManagePolicy && !p.is_active && (
                     <button
                       type="button"
                       onClick={() => rollbackMutation.mutate(p.version)}
-                      className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 hover:bg-muted"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
                     >
-                      <RotateCcw className="h-3 w-3" />
-                      Activate / Rollback
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Switch to v{p.version}
                     </button>
                   )}
                 </div>
@@ -641,20 +667,20 @@ export default function SettingsPage() {
             </div>
 
             {policies.length >= 2 && (
-              <div className="space-y-2 pt-2 border-t border-border text-xs">
-                <div className="flex items-center gap-2 font-semibold">
+              <div className="space-y-2 pt-3 border-t border-border text-xs">
+                <div className="flex items-center gap-2 font-semibold text-sm">
                   <GitCompare className="h-4 w-4 text-primary" />
-                  Compare Versions
+                  Compare Changes
                 </div>
                 <div className="flex items-center gap-2">
                   <select
                     value={diffFrom}
                     onChange={(e) => setDiffFrom(Number(e.target.value))}
-                    className="rounded border border-border bg-background px-2 py-1"
+                    className="rounded border border-border bg-background px-2.5 py-1.5"
                   >
                     {policies.map((p) => (
                       <option key={p.id} value={p.version}>
-                        v{p.version}
+                        Version {p.version}
                       </option>
                     ))}
                   </select>
@@ -662,25 +688,27 @@ export default function SettingsPage() {
                   <select
                     value={diffTo}
                     onChange={(e) => setDiffTo(Number(e.target.value))}
-                    className="rounded border border-border bg-background px-2 py-1"
+                    className="rounded border border-border bg-background px-2.5 py-1.5"
                   >
                     {policies.map((p) => (
                       <option key={p.id} value={p.version}>
-                        v{p.version}
+                        Version {p.version}
                       </option>
                     ))}
                   </select>
                 </div>
                 {diffData && (
-                  <div className="space-y-1 rounded border border-border bg-background p-2.5">
+                  <div className="space-y-1.5 rounded-lg border border-border bg-background p-3">
                     {diffData.changes.length === 0 ? (
-                      <div className="text-muted-foreground">No field differences.</div>
+                      <div className="text-muted-foreground">No changes between these versions.</div>
                     ) : (
                       diffData.changes.map((c) => (
-                        <div key={c.field} className="font-mono text-[11px]">
-                          <span className="font-semibold">{c.field}</span>:{" "}
-                          <span className="text-destructive">{JSON.stringify(c.old_value)}</span> →{" "}
-                          <span className="text-emerald-500">{JSON.stringify(c.new_value)}</span>
+                        <div key={c.field} className="text-xs">
+                          <span className="font-semibold">{c.field.replaceAll("_", " ")}</span>:{" "}
+                          <span className="text-destructive">{String(c.old_value)}</span> →{" "}
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            {String(c.new_value)}
+                          </span>
                         </div>
                       ))
                     )}
@@ -695,7 +723,7 @@ export default function SettingsPage() {
       {tab === "holidays" && (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-border bg-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold flex items-center gap-2">
+            <h2 className="text-base font-semibold flex items-center gap-2">
               <Calendar className="h-4 w-4 text-primary" />
               Company Holiday Calendar ({holidays.length})
             </h2>
@@ -705,40 +733,42 @@ export default function SettingsPage() {
                   type="date"
                   value={holidayDate}
                   onChange={(e) => setHolidayDate(e.target.value)}
-                  className="rounded border border-border bg-background px-2.5 py-1.5"
+                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
                 <input
                   value={holidayName}
                   onChange={(e) => setHolidayName(e.target.value)}
                   placeholder="Holiday name"
-                  className="rounded border border-border bg-background px-2.5 py-1.5"
+                  className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
                 <button
                   type="button"
                   onClick={() => addHolidayMutation.mutate()}
-                  className="rounded bg-primary px-3 py-1.5 font-medium text-primary-foreground"
+                  className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground"
                 >
                   Add Holiday
                 </button>
-                <label className="sm:col-span-3 inline-flex items-center gap-2">
+                <label className="sm:col-span-3 inline-flex items-center gap-2 text-xs">
                   <input
                     type="checkbox"
                     checked={holidayRecurring}
                     onChange={(e) => setHolidayRecurring(e.target.checked)}
                   />
-                  Recurring annually
+                  Repeat every year
                 </label>
               </div>
             )}
-            <div className="divide-y divide-border rounded border border-border bg-background">
+            <div className="divide-y divide-border rounded-lg border border-border bg-background">
               {holidays.map((h) => (
-                <div key={h.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                <div key={h.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
                   <div>
-                    <span className="font-mono">{h.holiday_date}</span> —{" "}
                     <span className="font-medium">{h.name}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {formatShortDate(h.holiday_date)}
+                    </span>
                     {h.is_recurring && (
-                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px]">
-                        recurring
+                      <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                        Annual
                       </span>
                     )}
                   </div>
@@ -748,7 +778,7 @@ export default function SettingsPage() {
                       onClick={() => deleteHolidayMutation.mutate(h.id)}
                       className="text-destructive hover:opacity-80"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   )}
                 </div>
@@ -757,27 +787,26 @@ export default function SettingsPage() {
           </section>
 
           <section className="rounded-xl border border-border bg-card p-5 space-y-3">
-            <h2 className="text-sm font-semibold">Live Due & Ageing Bucket Snapshot</h2>
+            <h2 className="text-base font-semibold">Overdue Ageing Summary</h2>
             {dueSnapshot && (
               <>
                 <div className="text-xs text-muted-foreground">
-                  As-of: {dueSnapshot.as_of_date} ({dueSnapshot.timezone}) • Open Bills:{" "}
-                  {dueSnapshot.total_open_invoices} • Computed:{" "}
-                  {new Date(dueSnapshot.calculation_timestamp).toLocaleString()}
+                  As of {formatShortDate(dueSnapshot.as_of_date)} ({dueSnapshot.timezone}) •{" "}
+                  {dueSnapshot.total_open_invoices.toLocaleString("en-IN")} open bills
                 </div>
-                <div className="divide-y divide-border rounded border border-border bg-background">
+                <div className="divide-y divide-border rounded-lg border border-border bg-background">
                   {Object.entries(dueSnapshot.bucket_totals).map(([bucket, total]) => (
                     <div
                       key={bucket}
-                      className="flex items-center justify-between px-3 py-2 text-xs"
+                      className="flex items-center justify-between px-4 py-2.5 text-sm"
                     >
                       <div>
-                        <span className="font-semibold">{bucket}</span>{" "}
-                        <span className="text-muted-foreground">
+                        <span className="font-medium">{formatAgingBucket(bucket)}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">
                           ({dueSnapshot.bucket_counts[bucket] ?? 0} bills)
                         </span>
                       </div>
-                      <span className="font-mono font-semibold">NPR {total}</span>
+                      <span className="tabular-nums font-semibold">{formatNpr(total)}</span>
                     </div>
                   ))}
                 </div>
