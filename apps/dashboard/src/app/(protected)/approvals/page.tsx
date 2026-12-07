@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ShieldCheck } from "lucide-react";
 
 import {
   ApiError,
@@ -18,21 +19,21 @@ import {
   formatStage,
   formatStatus,
 } from "@/lib/format";
+import {
+  NoticeBar,
+  PageHeader,
+  StatusPill,
+  type PillTone,
+} from "@/components/ui/WorkspacePrimitives";
 
 const DECIDE_ROLES = new Set(["owner_admin", "supervisor_approver"]);
 const USER_LIST_ROLES = new Set(["owner_admin"]);
 
-function decisionBadge(decision: string, escalated: boolean): string {
-  if (decision === "approved" || decision === "edited_approved") {
-    return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
-  }
-  if (decision === "rejected") {
-    return "bg-rose-500/15 text-rose-700 dark:text-rose-300";
-  }
-  if (escalated) {
-    return "bg-amber-500/20 text-amber-700 dark:text-amber-300";
-  }
-  return "bg-muted text-muted-foreground";
+function decisionTone(decision: string, escalated: boolean): PillTone {
+  if (decision === "approved" || decision === "edited_approved") return "success";
+  if (decision === "rejected") return "danger";
+  if (escalated || decision === "deferred") return "warning";
+  return "primary";
 }
 
 export default function ApprovalsPage() {
@@ -89,7 +90,8 @@ export default function ApprovalsPage() {
           action,
           edited_content: action === "edit_approve" ? editedText : null,
           comments: comments.trim() || null,
-          deferred_until: action === "defer" && deferUntil ? new Date(deferUntil).toISOString() : null,
+          deferred_until:
+            action === "defer" && deferUntil ? new Date(deferUntil).toISOString() : null,
         }),
       }),
     onSuccess: (res) => {
@@ -126,7 +128,9 @@ export default function ApprovalsPage() {
       }),
     onSuccess: (res) => {
       setBannerErr(null);
-      setBannerMsg(`Escalation check finished: ${res.escalated_count} overdue task(s) escalated.`);
+      setBannerMsg(
+        `Escalation check finished: ${res.escalated_count} overdue task(s) escalated.`,
+      );
       invalidate();
     },
     onError: (e: Error) => {
@@ -134,43 +138,33 @@ export default function ApprovalsPage() {
     },
   });
 
-  const approverUsers = users.filter(
-    (u) => u.is_active && DECIDE_ROLES.has(u.role),
-  );
+  const approverUsers = users.filter((u) => u.is_active && DECIDE_ROLES.has(u.role));
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Approval Centre</h1>
-          <p className="text-xs text-muted-foreground">
-            High-value, escalated, and final-notice reminders hold here and never dispatch before explicit approval.
-          </p>
-        </div>
-        {canDecide && (
-          <button
-            type="button"
-            onClick={() => escalateMut.mutate()}
-            disabled={escalateMut.isPending}
-            className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
-          >
-            {escalateMut.isPending ? "Checking..." : "Check & Escalate Overdue"}
-          </button>
-        )}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Human-in-the-Loop Sign-off"
+        title="Approval Centre"
+        subtitle="High-value, escalated, and final-notice reminders hold here and never dispatch before explicit approval."
+        actions={
+          canDecide && (
+            <button
+              type="button"
+              onClick={() => escalateMut.mutate()}
+              disabled={escalateMut.isPending}
+              className="khata-btn-outline"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-accent-warm" />
+              {escalateMut.isPending ? "Checking..." : "Check & Escalate Overdue"}
+            </button>
+          )
+        }
+      />
 
-      {bannerMsg && (
-        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
-          {bannerMsg}
-        </div>
-      )}
-      {bannerErr && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {bannerErr}
-        </div>
-      )}
+      {bannerMsg && <NoticeBar tone="success">{bannerMsg}</NoticeBar>}
+      {bannerErr && <NoticeBar tone="danger">{bannerErr}</NoticeBar>}
 
-      <div className="flex flex-wrap gap-1 border-b border-border pb-2">
+      <div className="inline-flex rounded-md border border-border bg-surface-subtle p-1">
         {(
           [
             ["pending", "Pending Approvals"],
@@ -185,10 +179,10 @@ export default function ApprovalsPage() {
               setFilterDecision(val);
               setSelectedTaskId(null);
             }}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+            className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               filterDecision === val
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted"
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {label}
@@ -196,28 +190,28 @@ export default function ApprovalsPage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="overflow-x-auto rounded-lg border border-border bg-card lg:col-span-2">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-muted/50 text-muted-foreground">
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="khata-sheet overflow-x-auto lg:col-span-7">
+          <table className="khata-table">
+            <thead>
               <tr>
-                <th className="px-3 py-2 font-medium">Customer &amp; Invoices</th>
-                <th className="px-3 py-2 font-medium">Trigger Reason</th>
-                <th className="px-3 py-2 text-right font-medium">Amount</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Assigned</th>
+                <th>Customer &amp; Invoices</th>
+                <th>Trigger Reason</th>
+                <th className="text-right">Amount</th>
+                <th>Status</th>
+                <th>Assigned</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
+                  <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
                     Loading approval queue...
                   </td>
                 </tr>
               ) : tasks.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
+                  <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
                     No approval tasks in this view.
                   </td>
                 </tr>
@@ -230,36 +224,33 @@ export default function ApprovalsPage() {
                       setEditedText(t.proposed_content);
                       setAssigneeId(t.assigned_to_user_id ? String(t.assigned_to_user_id) : "");
                     }}
-                    className={`cursor-pointer hover:bg-muted/40 ${
-                      selectedTask?.id === t.id ? "bg-muted/60" : ""
+                    className={`cursor-pointer ${
+                      selectedTask?.id === t.id ? "bg-primary/5" : ""
                     }`}
                   >
-                    <td className="px-3 py-2">
-                      <div className="font-medium">{t.party_name}</div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {t.invoice_refs.join(", ")} · {formatStage(t.stage)} ({formatChannel(t.channel)})
+                    <td>
+                      <div className="font-semibold text-foreground">{t.party_name}</div>
+                      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                        {t.invoice_refs.join(", ")} · {formatStage(t.stage)} (
+                        {formatChannel(t.channel)})
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-[11px] text-muted-foreground">{t.trigger_reason}</td>
-                    <td className="px-3 py-2 text-right font-medium tabular-nums">
+                    <td className="text-xs text-muted-foreground">{t.trigger_reason}</td>
+                    <td className="ledger-nums text-right font-mono font-semibold text-foreground">
                       {t.amount_npr ? formatNpr(t.amount_npr) : "—"}
                     </td>
-                    <td className="px-3 py-2">
-                      <span
-                        className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${decisionBadge(
-                          t.decision,
-                          t.escalated,
-                        )}`}
-                      >
-                        {formatStatus(t.decision)}
-                      </span>
+                    <td>
+                      <StatusPill
+                        label={formatStatus(t.decision)}
+                        tone={decisionTone(t.decision, t.escalated)}
+                      />
                       {t.escalated && (
-                        <div className="mt-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                        <div className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-accent-warm">
                           Escalated
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-[11px] text-muted-foreground">
+                    <td className="text-xs text-muted-foreground">
                       {t.assigned_to_name || "Unassigned"}
                     </td>
                   </tr>
@@ -269,32 +260,49 @@ export default function ApprovalsPage() {
           </table>
         </div>
 
-        <div className="rounded-lg border border-border bg-card p-4 text-xs">
-          <h2 className="text-sm font-semibold">Approval Decision Panel</h2>
+        <aside className="khata-sheet border-t-2 border-t-primary p-5 text-xs lg:col-span-5">
+          <div className="border-b border-border pb-3">
+            <h2 className="text-sm font-bold tracking-tight">Approval Decision Workbench</h2>
+            <p className="text-[11px] text-muted-foreground">
+              Verify invoice total, prior touchpoints, and message phrasing before release.
+            </p>
+          </div>
+
           {!selectedTask ? (
-            <p className="mt-2 text-muted-foreground">
-              Select a pending approval item to review verified balance, prior reminders, and proposed message wording.
+            <p className="py-8 text-center text-muted-foreground">
+              Select a row on the left to inspect verified balance and draft text.
             </p>
           ) : (
-            <div className="mt-3 space-y-3">
-              <div className="rounded border border-border bg-muted/30 p-2.5 space-y-1">
-                <div className="font-semibold">
-                  {selectedTask.party_name} ({selectedTask.party_code})
+            <div className="mt-4 space-y-4">
+              <div className="rounded-md border border-border bg-surface-subtle/60 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-foreground">
+                    {selectedTask.party_name}
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {selectedTask.party_code}
+                  </span>
                 </div>
-                <div className="text-muted-foreground">
-                  Outstanding: <span className="font-semibold text-foreground">{selectedTask.amount_npr ? formatNpr(selectedTask.amount_npr) : "—"}</span> · Due:{" "}
-                  {formatShortDate(selectedTask.due_date)}
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span>
+                    Outstanding:{" "}
+                    <strong className="ledger-nums font-mono text-primary">
+                      {selectedTask.amount_npr ? formatNpr(selectedTask.amount_npr) : "—"}
+                    </strong>
+                  </span>
+                  <span className="text-border">|</span>
+                  <span>Due: {formatShortDate(selectedTask.due_date)}</span>
                 </div>
-                <div className="text-[11px] text-muted-foreground">
-                  Invoices: {selectedTask.invoice_refs.join(", ")}
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  Bills: {selectedTask.invoice_refs.join(", ")}
                 </div>
-                <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                <div className="text-[11px] font-medium text-accent-warm">
                   Rule Trigger: {selectedTask.trigger_reason}
                 </div>
                 {selectedTask.decided_at && (
                   <div className="text-[11px] text-muted-foreground">
-                    Decided by {selectedTask.decided_by_name || `#${selectedTask.decided_by_user_id}`} on{" "}
-                    {formatDateTime(selectedTask.decided_at)}
+                    Decided by {selectedTask.decided_by_name || `#${selectedTask.decided_by_user_id}`}{" "}
+                    on {formatDateTime(selectedTask.decided_at)}
                   </div>
                 )}
               </div>
@@ -304,7 +312,7 @@ export default function ApprovalsPage() {
                   <select
                     value={assigneeId}
                     onChange={(e) => setAssigneeId(e.target.value)}
-                    className="flex-1 rounded border border-border bg-background px-2 py-1.5"
+                    className="khata-input flex-1 py-1.5 text-xs"
                   >
                     <option value="">Assign reviewer...</option>
                     {approverUsers.map((u) => (
@@ -319,7 +327,7 @@ export default function ApprovalsPage() {
                     onClick={() =>
                       assignMut.mutate({ taskId: selectedTask.id, userId: Number(assigneeId) })
                     }
-                    className="rounded border border-border px-2.5 py-1.5 font-medium hover:bg-muted disabled:opacity-50"
+                    className="khata-btn-outline"
                   >
                     Assign
                   </button>
@@ -327,9 +335,11 @@ export default function ApprovalsPage() {
               )}
 
               <div>
-                <label className="mb-1 block font-medium">Proposed Reminder Wording</label>
+                <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Proposed Reminder Wording
+                </label>
                 <textarea
-                  rows={4}
+                  rows={5}
                   value={
                     selectedTask.id === selectedTaskId
                       ? editedText || selectedTask.proposed_content
@@ -340,31 +350,33 @@ export default function ApprovalsPage() {
                     setEditedText(e.target.value);
                   }}
                   readOnly={!canDecide || !["pending", "deferred"].includes(selectedTask.decision)}
-                  className="w-full rounded border border-border bg-background p-2 text-xs"
+                  className="khata-input w-full font-sans text-xs leading-relaxed"
                 />
               </div>
 
               {canDecide && ["pending", "deferred"].includes(selectedTask.decision) && (
                 <>
                   <div>
-                    <label className="mb-1 block font-medium">Reviewer Comments (required to reject)</label>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Reviewer Comments (required to reject)
+                    </label>
                     <input
                       type="text"
                       value={comments}
                       onChange={(e) => setComments(e.target.value)}
-                      placeholder="Add reason or instructions..."
-                      className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                      placeholder="Add reason or supervisor instruction..."
+                      className="khata-input w-full text-xs"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] text-muted-foreground">
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                       Defer Until (optional, defaults +24h)
                     </label>
                     <input
                       type="datetime-local"
                       value={deferUntil}
                       onChange={(e) => setDeferUntil(e.target.value)}
-                      className="w-full rounded border border-border bg-background px-2 py-1"
+                      className="khata-input w-full text-xs"
                     />
                   </div>
 
@@ -373,7 +385,7 @@ export default function ApprovalsPage() {
                       type="button"
                       disabled={decideMut.isPending}
                       onClick={() => decideMut.mutate({ taskId: selectedTask.id, action: "approve" })}
-                      className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:opacity-90"
+                      className="khata-btn-primary bg-emerald-700 hover:bg-emerald-800"
                     >
                       Approve
                     </button>
@@ -383,7 +395,7 @@ export default function ApprovalsPage() {
                       onClick={() =>
                         decideMut.mutate({ taskId: selectedTask.id, action: "edit_approve" })
                       }
-                      className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90"
+                      className="khata-btn-primary"
                     >
                       Edit &amp; Approve
                     </button>
@@ -391,7 +403,7 @@ export default function ApprovalsPage() {
                       type="button"
                       disabled={decideMut.isPending}
                       onClick={() => decideMut.mutate({ taskId: selectedTask.id, action: "defer" })}
-                      className="rounded-md border border-border px-3 py-1.5 font-medium hover:bg-muted"
+                      className="khata-btn-outline"
                     >
                       Defer
                     </button>
@@ -399,7 +411,7 @@ export default function ApprovalsPage() {
                       type="button"
                       disabled={decideMut.isPending}
                       onClick={() => decideMut.mutate({ taskId: selectedTask.id, action: "reject" })}
-                      className="rounded-md border border-destructive/50 px-3 py-1.5 font-medium text-destructive hover:bg-destructive/10"
+                      className="khata-btn-outline border-destructive/40 text-destructive hover:bg-destructive/10"
                     >
                       Reject
                     </button>
@@ -407,31 +419,39 @@ export default function ApprovalsPage() {
                 </>
               )}
 
-              <div className="space-y-1.5 border-t border-border pt-2">
-                <div className="font-medium">
+              <div className="space-y-2 border-t border-border pt-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Prior Reminder History ({selectedTask.prior_history.length})
                 </div>
                 {selectedTask.prior_history.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">No prior reminders for this party.</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    No prior reminders sent to this party.
+                  </p>
                 ) : (
-                  selectedTask.prior_history.map((h) => (
-                    <div key={h.notification_id} className="rounded border border-border p-2 text-[11px]">
-                      <div className="flex justify-between font-medium">
-                        <span>
-                          {formatStage(h.stage)} · {formatChannel(h.channel)}
-                        </span>
-                        <span>{formatStatus(h.status)}</span>
+                  <div className="space-y-1.5">
+                    {selectedTask.prior_history.map((h) => (
+                      <div
+                        key={h.notification_id}
+                        className="rounded-md border border-border bg-background/70 px-3 py-2 text-[11px]"
+                      >
+                        <div className="flex justify-between font-semibold">
+                          <span>
+                            {formatStage(h.stage)} · {formatChannel(h.channel)}
+                          </span>
+                          <span>{formatStatus(h.status)}</span>
+                        </div>
+                        <div className="mt-0.5 text-muted-foreground">
+                          {h.amount_npr ? formatNpr(h.amount_npr) : ""} ·{" "}
+                          {formatDateTime(h.sent_at || h.created_at)}
+                        </div>
                       </div>
-                      <div className="text-muted-foreground">
-                        {h.amount_npr ? formatNpr(h.amount_npr) : ""} · {formatDateTime(h.sent_at || h.created_at)}
-                      </div>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
           )}
-        </div>
+        </aside>
       </div>
     </div>
   );

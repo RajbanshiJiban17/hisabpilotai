@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Search, Wallet } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 
 import {
   ApiError,
@@ -14,6 +14,7 @@ import {
   type ReconcileRunRecord,
 } from "@/lib/api";
 import { formatNpr, formatShortDate, formatStatus } from "@/lib/format";
+import { NoticeBar, PageHeader } from "@/components/ui/WorkspacePrimitives";
 
 export default function PaymentsPage() {
   const queryClient = useQueryClient();
@@ -132,55 +133,45 @@ export default function PaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Wallet className="h-6 w-6 text-primary" />
-            Payments & Reconciliation
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Exact references auto-allocate cleanly; ambiguous or advance receipts stay separate without guessing.
-          </p>
-        </div>
-        {canReconcile && (
-          <button
-            type="button"
-            onClick={() => reconcileMutation.mutate()}
-            disabled={reconcileMutation.isPending}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Run Reconciliation
-          </button>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="Receipts & Allocation"
+        title="Payments & Reconciliation"
+        subtitle="Exact references auto-allocate cleanly; ambiguous or advance receipts stay separate without guessing."
+        actions={
+          canReconcile && (
+            <button
+              type="button"
+              onClick={() => reconcileMutation.mutate()}
+              disabled={reconcileMutation.isPending}
+              className="khata-btn-primary"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${reconcileMutation.isPending ? "animate-spin" : ""}`}
+              />
+              Run Reconciliation
+            </button>
+          )
+        }
+      />
 
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-500">
-          {feedback}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {errorMsg}
-        </div>
-      )}
+      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
+      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="khata-sheet flex flex-wrap items-center gap-3 p-3.5">
+        <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search receipt key, reference, or party..."
-            className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-2 text-sm"
+            className="khata-input w-full pl-9"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          className="khata-input text-xs"
         >
           <option value="">All statuses</option>
           <option value="matched">Matched</option>
@@ -249,17 +240,17 @@ export default function PaymentsPage() {
         </section>
       )}
 
-      <section className="rounded-xl border border-border bg-card overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
+      <section className="khata-sheet overflow-x-auto">
+        <table className="khata-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5">Receipt</th>
-              <th className="px-4 py-2.5">Party</th>
-              <th className="px-4 py-2.5">Reference</th>
-              <th className="px-4 py-2.5">Amount</th>
-              <th className="px-4 py-2.5">Unapplied</th>
-              <th className="px-4 py-2.5">Confidence / Status</th>
-              <th className="px-4 py-2.5">Allocations & Action</th>
+              <th>Receipt</th>
+              <th>Party</th>
+              <th>Reference</th>
+              <th>Amount</th>
+              <th>Unapplied</th>
+              <th>Confidence / Status</th>
+              <th>Allocations &amp; Action</th>
             </tr>
           </thead>
           <tbody>

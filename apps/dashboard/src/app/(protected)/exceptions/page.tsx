@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowUpRight, CheckCircle2, MessageSquarePlus } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, MessageSquarePlus } from "lucide-react";
 
 import {
   ApiError,
@@ -11,6 +11,7 @@ import {
   type ExceptionItemRecord,
 } from "@/lib/api";
 import { formatDateTime, formatExceptionType, formatStatus } from "@/lib/format";
+import { NoticeBar, PageHeader } from "@/components/ui/WorkspacePrimitives";
 
 export default function ExceptionsPage() {
   const queryClient = useQueryClient();
@@ -109,32 +110,20 @@ export default function ExceptionsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <AlertCircle className="h-6 w-6 text-primary" />
-          Exception Centre
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          Central inbox for unmatched payments, similar parties, disputed balances, missing contacts, and import errors.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Quarantine & Review"
+        title="Exception Centre"
+        subtitle="Central inbox for unmatched payments, similar parties, disputed balances, missing contacts, and import errors."
+      />
 
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-500">
-          {feedback}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {errorMsg}
-        </div>
-      )}
+      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
+      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
 
-      <div className="flex flex-wrap gap-3">
+      <div className="khata-sheet flex flex-wrap gap-3 p-3.5">
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          className="khata-input text-xs"
         >
           <option value="">All statuses</option>
           <option value="open">Open</option>
@@ -145,7 +134,7 @@ export default function ExceptionsPage() {
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          className="khata-input text-xs"
         >
           <option value="">All exception types</option>
           <option value="unmatched_payment">Unmatched Payment</option>
@@ -161,7 +150,7 @@ export default function ExceptionsPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-border bg-card divide-y divide-border max-h-[600px] overflow-y-auto">
+        <section className="khata-sheet max-h-[600px] divide-y divide-border overflow-y-auto">
           {isLoading ? (
             <div className="p-6 text-sm text-muted-foreground">Loading exceptions...</div>
           ) : items.length === 0 ? (

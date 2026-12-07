@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Phone, Search, ShieldBan, UserPlus, Users } from "lucide-react";
+import { AlertTriangle, Phone, Search, ShieldBan, UserPlus } from "lucide-react";
 
 import {
   ApiError,
@@ -13,6 +13,11 @@ import {
   type PartySummaryRecord,
 } from "@/lib/api";
 import { formatNpr, formatStatus } from "@/lib/format";
+import {
+  NoticeBar,
+  PageHeader,
+  StatusPill,
+} from "@/components/ui/WorkspacePrimitives";
 
 export default function PartiesPage() {
   const queryClient = useQueryClient();
@@ -65,7 +70,8 @@ export default function PartiesPage() {
   });
 
   const scanMergeMutation = useMutation({
-    mutationFn: () => apiFetch<PartyMergeReviewRecord[]>("/parties/merge-reviews/scan", { method: "POST" }),
+    mutationFn: () =>
+      apiFetch<PartyMergeReviewRecord[]>("/parties/merge-reviews/scan", { method: "POST" }),
     onSuccess: () => {
       setErrorMsg(null);
       setFeedback("Similar party scan complete.");
@@ -176,43 +182,31 @@ export default function PartiesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Users className="h-6 w-6 text-primary" />
-            Parties & Contact Registry
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Separated contacts, consent/DNC flags, duplicate-name merge review, and party balances.
-          </p>
-        </div>
-        {canWriteNotes && (
-          <button
-            type="button"
-            onClick={() => scanMergeMutation.mutate()}
-            disabled={scanMergeMutation.isPending}
-            className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-muted"
-          >
-            Scan Similar Names
-          </button>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="Customer Directory & Consent"
+        title="Parties & Contact Registry"
+        subtitle="Separated contacts, consent/DNC flags, duplicate-name merge review, and live NPR party balances."
+        actions={
+          canWriteNotes && (
+            <button
+              type="button"
+              onClick={() => scanMergeMutation.mutate()}
+              disabled={scanMergeMutation.isPending}
+              className="khata-btn-outline"
+            >
+              Scan Similar Names
+            </button>
+          )
+        }
+      />
 
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-500">
-          {feedback}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {errorMsg}
-        </div>
-      )}
+      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
+      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
 
       {mergeReviews.length > 0 && (
-        <section className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
+        <section className="khata-sheet border-l-4 border-l-amber-500 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-amber-500">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
               <AlertTriangle className="h-4 w-4" />
               Pending Similar-Name Merge Reviews ({mergeReviews.length}) — Never Auto-Merged
             </div>
@@ -222,7 +216,7 @@ export default function PartiesPage() {
                 value={mergeReason}
                 onChange={(e) => setMergeReason(e.target.value)}
                 placeholder="Resolution reason..."
-                className="rounded border border-border bg-background px-2.5 py-1 text-xs w-64"
+                className="khata-input w-64 text-xs"
               />
             )}
           </div>
@@ -230,13 +224,15 @@ export default function PartiesPage() {
             {mergeReviews.map((rev) => (
               <div
                 key={rev.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-subtle/40 px-3 py-2 text-xs"
               >
                 <div>
-                  <span className="font-semibold">{rev.primary_party_name}</span> ({rev.primary_party_code})
+                  <span className="font-semibold">{rev.primary_party_name}</span> (
+                  <span className="font-mono">{rev.primary_party_code}</span>)
                   {" ↔ "}
-                  <span className="font-semibold">{rev.candidate_party_name}</span> ({rev.candidate_party_code})
-                  <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono">
+                  <span className="font-semibold">{rev.candidate_party_name}</span> (
+                  <span className="font-mono">{rev.candidate_party_code}</span>)
+                  <span className="ml-2 rounded bg-card px-1.5 py-0.5 font-mono text-[11px]">
                     sim {rev.similarity_score}
                   </span>
                 </div>
@@ -245,14 +241,14 @@ export default function PartiesPage() {
                     <button
                       type="button"
                       onClick={() => decideMergeMutation.mutate({ id: rev.id, action: "merge" })}
-                      className="rounded bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:opacity-90"
+                      className="khata-btn-primary py-1"
                     >
                       Approve Merge
                     </button>
                     <button
                       type="button"
                       onClick={() => decideMergeMutation.mutate({ id: rev.id, action: "dismiss" })}
-                      className="rounded border border-border px-2.5 py-1 font-medium hover:bg-muted"
+                      className="khata-btn-outline py-1"
                     >
                       Keep Separate
                     </button>
@@ -264,21 +260,21 @@ export default function PartiesPage() {
         </section>
       )}
 
-      <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="khata-sheet flex flex-wrap gap-3 p-3.5">
+        <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by party name or BUSY code..."
-            className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-2 text-sm"
+            className="khata-input w-full pl-9"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          className="khata-input text-xs"
         >
           <option value="">All statuses</option>
           <option value="active">Active</option>
@@ -287,29 +283,29 @@ export default function PartiesPage() {
         </select>
       </div>
 
-      <section className="rounded-xl border border-border bg-card overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
+      <section className="khata-sheet overflow-x-auto">
+        <table className="khata-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5">Code</th>
-              <th className="px-4 py-2.5">Party Name</th>
-              <th className="px-4 py-2.5">Contact</th>
-              <th className="px-4 py-2.5">Open Bills</th>
-              <th className="px-4 py-2.5">Outstanding (NPR)</th>
-              <th className="px-4 py-2.5">Unapplied</th>
-              <th className="px-4 py-2.5">Flags</th>
+              <th>Code</th>
+              <th>Party Name</th>
+              <th>Primary Contact</th>
+              <th className="text-right">Open Bills</th>
+              <th className="text-right">Outstanding (NPR)</th>
+              <th className="text-right">Unapplied</th>
+              <th>Status / Flags</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">
+                <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
                   Loading parties...
                 </td>
               </tr>
             ) : parties.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">
+                <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
                   No parties matched your filter.
                 </td>
               </tr>
@@ -321,28 +317,33 @@ export default function PartiesPage() {
                     setSelectedPartyId(party.id);
                     setNoteInput(party.account_notes ?? "");
                   }}
-                  className={`cursor-pointer border-b border-border last:border-none hover:bg-muted/40 ${
-                    selectedPartyId === party.id ? "bg-muted/60" : ""
+                  className={`cursor-pointer ${
+                    selectedPartyId === party.id ? "bg-primary/5" : ""
                   }`}
                 >
-                  <td className="px-4 py-2.5 font-mono text-xs">{party.busy_party_code}</td>
-                  <td className="px-4 py-2.5 font-medium">{party.display_name}</td>
-                  <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                  <td className="font-mono text-xs font-medium text-muted-foreground">
+                    {party.busy_party_code}
+                  </td>
+                  <td className="font-semibold text-foreground">{party.display_name}</td>
+                  <td className="text-xs text-muted-foreground">
                     {party.primary_phone || party.primary_email || "Missing contact"}
                   </td>
-                  <td className="px-4 py-2.5 text-xs">{party.open_invoice_count}</td>
-                  <td className="px-4 py-2.5 tabular-nums font-semibold">
+                  <td className="ledger-nums text-right font-mono text-xs">
+                    {party.open_invoice_count}
+                  </td>
+                  <td className="ledger-nums text-right font-mono font-bold text-primary">
                     {formatNpr(party.total_outstanding)}
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums text-xs text-emerald-600 dark:text-emerald-400">
+                  <td className="ledger-nums text-right font-mono text-xs text-emerald-700 dark:text-emerald-400">
                     {formatNpr(party.unapplied_credit)}
                   </td>
-                  <td className="px-4 py-2.5 text-xs space-x-1">
-                    <span className="rounded-full bg-muted px-2 py-0.5">{formatStatus(party.status)}</span>
+                  <td className="space-x-1.5">
+                    <StatusPill
+                      label={formatStatus(party.status)}
+                      tone={party.status === "active" ? "success" : "neutral"}
+                    />
                     {(party.opted_out || party.dnc_active) && (
-                      <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive">
-                        Do Not Contact
-                      </span>
+                      <StatusPill label="Do Not Contact" tone="danger" />
                     )}
                   </td>
                 </tr>
@@ -353,13 +354,16 @@ export default function PartiesPage() {
       </section>
 
       {detail && (
-        <section className="rounded-xl border border-border bg-card p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <section className="khata-sheet border-t-2 border-t-primary p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
             <div>
-              <h2 className="text-lg font-semibold">
-                {detail.party.display_name} ({detail.party.busy_party_code})
+              <h2 className="text-base font-bold tracking-tight">
+                {detail.party.display_name}{" "}
+                <span className="font-mono text-xs font-normal text-muted-foreground">
+                  ({detail.party.busy_party_code})
+                </span>
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                 Credit Limit: NPR {detail.party.credit_limit} • Total Outstanding: NPR{" "}
                 {detail.party.total_outstanding}
               </p>
@@ -370,58 +374,58 @@ export default function PartiesPage() {
                   value={dncReason}
                   onChange={(e) => setDncReason(e.target.value)}
                   placeholder="DNC / opt-out reason"
-                  className="rounded border border-border bg-background px-2.5 py-1 text-xs"
+                  className="khata-input py-1 text-xs"
                 />
                 <input
                   type="date"
                   value={dncReviewDate}
                   onChange={(e) => setDncReviewDate(e.target.value)}
                   title="Review date"
-                  className="rounded border border-border bg-background px-2 py-1 text-xs"
+                  className="khata-input py-1 text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => toggleDncMutation.mutate(!detail.party.dnc_active)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                  className="khata-btn-outline"
                 >
-                  <ShieldBan className="h-3.5 w-3.5" />
+                  <ShieldBan className="h-3.5 w-3.5 text-accent-warm" />
                   {detail.party.dnc_active ? "Clear DNC Hold" : "Place DNC Hold"}
                 </button>
               </div>
             )}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-3 rounded-lg border border-border bg-background p-4">
-              <h3 className="text-sm font-semibold flex items-center gap-1.5">
-                <Phone className="h-4 w-4 text-primary" />
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="space-y-3 rounded-md border border-border bg-surface-subtle/40 p-4">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                <Phone className="h-3.5 w-3.5 text-primary" />
                 Contacts ({detail.contacts.length})
               </h3>
               <div className="space-y-2 text-xs">
                 {detail.contacts.map((c) => (
                   <div
                     key={c.id}
-                    className="flex items-center justify-between rounded border border-border px-3 py-2"
+                    className="flex items-center justify-between rounded-md border border-border bg-card px-3 py-2"
                   >
                     <div>
-                      <div className="font-medium">
+                      <div className="font-semibold">
                         {c.contact_name || "Primary Contact"}{" "}
                         {c.is_primary && (
-                          <span className="ml-1 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
+                          <span className="ml-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                             Primary
                           </span>
                         )}
                       </div>
-                      <div className="text-muted-foreground">
+                      <div className="font-mono text-[11px] text-muted-foreground">
                         {c.phone_e164 || "No phone"} • {c.email || "No email"}
                       </div>
                     </div>
                     <div className="flex items-center gap-3 text-right">
                       <div>
-                        <div>
+                        <div className="font-medium capitalize">
                           {c.preferred_channel} ({c.preferred_language})
                         </div>
-                        <div className="text-muted-foreground">
+                        <div className="text-[11px] text-muted-foreground">
                           {c.opted_out ? "Opted Out" : c.consent_status}
                         </div>
                       </div>
@@ -434,7 +438,7 @@ export default function PartiesPage() {
                               optedOut: !c.opted_out,
                             })
                           }
-                          className="rounded border border-border px-2 py-1 text-[11px] hover:bg-muted"
+                          className="khata-btn-outline py-1 text-[11px]"
                         >
                           {c.opted_out ? "Re-enable" : "Opt Out"}
                         </button>
@@ -445,30 +449,30 @@ export default function PartiesPage() {
               </div>
 
               {canWriteContacts && (
-                <div className="grid gap-2 pt-2 border-t border-border sm:grid-cols-2">
+                <div className="grid gap-2 border-t border-border pt-3 sm:grid-cols-2">
                   <input
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
                     placeholder="Contact name"
-                    className="rounded border border-border bg-card px-2.5 py-1.5 text-xs"
+                    className="khata-input py-1 text-xs"
                   />
                   <input
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="Nepal mobile (+97798...)"
-                    className="rounded border border-border bg-card px-2.5 py-1.5 text-xs"
+                    className="khata-input py-1 text-xs"
                   />
                   <input
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Email"
-                    className="rounded border border-border bg-card px-2.5 py-1.5 text-xs"
+                    className="khata-input py-1 text-xs"
                   />
                   <div className="flex gap-2">
                     <select
                       value={channel}
                       onChange={(e) => setChannel(e.target.value)}
-                      className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-xs"
+                      className="khata-input flex-1 py-1 text-xs"
                     >
                       <option value="whatsapp">WhatsApp</option>
                       <option value="sms">SMS</option>
@@ -477,7 +481,7 @@ export default function PartiesPage() {
                     <select
                       value={language}
                       onChange={(e) => setLanguage(e.target.value)}
-                      className="rounded border border-border bg-card px-2 py-1.5 text-xs"
+                      className="khata-input py-1 text-xs"
                     >
                       <option value="en">EN</option>
                       <option value="ne">NE</option>
@@ -487,7 +491,7 @@ export default function PartiesPage() {
                     type="button"
                     onClick={() => addContactMutation.mutate()}
                     disabled={addContactMutation.isPending}
-                    className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+                    className="khata-btn-primary sm:col-span-2"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                     Add Contact
@@ -496,8 +500,10 @@ export default function PartiesPage() {
               )}
             </div>
 
-            <div className="space-y-3 rounded-lg border border-border bg-background p-4">
-              <h3 className="text-sm font-semibold">Account Notes & Recent Invoices</h3>
+            <div className="space-y-3 rounded-md border border-border bg-surface-subtle/40 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                Account Notes &amp; Recent Invoices
+              </h3>
               {canWriteNotes && (
                 <div className="space-y-2">
                   <textarea
@@ -505,34 +511,37 @@ export default function PartiesPage() {
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                     placeholder="Account notes..."
-                    className="w-full rounded border border-border bg-card px-2.5 py-1.5 text-xs"
+                    className="khata-input w-full text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => saveNotesMutation.mutate()}
-                    className="rounded border border-border px-3 py-1 text-xs font-medium hover:bg-muted"
+                    className="khata-btn-outline"
                   >
                     Save Notes
                   </button>
                 </div>
               )}
-              <div className="max-h-48 overflow-y-auto divide-y divide-border rounded border border-border">
+              <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-md border border-border bg-card">
                 {detail.invoices.map((inv) => (
                   <div
                     key={inv.id}
                     className="flex items-center justify-between px-3 py-2 text-xs"
                   >
                     <div>
-                      <span className="font-medium">{inv.invoice_number}</span>
+                      <span className="font-mono font-semibold">{inv.invoice_number}</span>
                       <span className="ml-2 text-muted-foreground">
                         {inv.due_date ?? "No due date"}
                       </span>
                     </div>
-                    <div className="font-mono">
-                      NPR {inv.outstanding_amount}{" "}
-                      <span className="ml-1 rounded bg-muted px-1 py-0.5 font-sans">
-                        {inv.status}
+                    <div className="flex items-center gap-2">
+                      <span className="ledger-nums font-mono font-semibold">
+                        NPR {inv.outstanding_amount}
                       </span>
+                      <StatusPill
+                        label={inv.status}
+                        tone={inv.status === "paid" ? "success" : "neutral"}
+                      />
                     </div>
                   </div>
                 ))}

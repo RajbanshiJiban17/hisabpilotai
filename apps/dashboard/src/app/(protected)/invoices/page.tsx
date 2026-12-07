@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Search, ShieldAlert } from "lucide-react";
+import { Search, ShieldAlert } from "lucide-react";
 
 import {
   ApiError,
@@ -11,6 +11,12 @@ import {
   type InvoiceRecord,
 } from "@/lib/api";
 import { formatAgingBucket, formatNpr, formatShortDate, formatStatus } from "@/lib/format";
+import {
+  NoticeBar,
+  PageHeader,
+  StatCell,
+  StatusPill,
+} from "@/components/ui/WorkspacePrimitives";
 
 export default function InvoicesPage() {
   const queryClient = useQueryClient();
@@ -58,44 +64,61 @@ export default function InvoicesPage() {
     onError: (err: Error) => setErrorMsg(err.message),
   });
 
+  const summary = useMemo(() => {
+    let totalOutstanding = 0;
+    let disputedCount = 0;
+    let openCount = 0;
+    for (const inv of invoices) {
+      totalOutstanding += Number.parseFloat(inv.outstanding_amount) || 0;
+      if (inv.is_disputed) disputedCount += 1;
+      if (inv.status === "open" || inv.status === "partial") openCount += 1;
+    }
+    return { totalOutstanding, disputedCount, openCount };
+  }, [invoices]);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <FileText className="h-6 w-6 text-primary" />
-          Invoices & Receivables Ledger
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          Decimal-exact balances: outstanding = bill amount − active allocations − linked credits.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Sales Ledger & Ageing"
+        title="Invoices & Receivables Ledger"
+        subtitle="Decimal-exact balances: outstanding = bill amount − active allocations − linked credits."
+      />
 
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-500">
-          {feedback}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {errorMsg}
-        </div>
-      )}
+      <section className="khata-strip grid-cols-1 sm:grid-cols-3">
+        <StatCell label="Visible Invoices" value={invoices.length.toLocaleString("en-IN")} />
+        <StatCell
+          label="Open / Partial Bills"
+          value={summary.openCount.toLocaleString("en-IN")}
+          tone="primary"
+        />
+        <StatCell
+          label="View Outstanding"
+          value={formatNpr(summary.totalOutstanding.toFixed(2))}
+          subtext={
+            summary.disputedCount > 0 ? `${summary.disputedCount} disputed hold(s)` : "No active holds in view"
+          }
+          tone={summary.disputedCount > 0 ? "warning" : "success"}
+        />
+      </section>
 
-      <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[220px]">
+      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
+      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
+
+      <div className="khata-sheet flex flex-wrap items-center gap-3 p-3.5">
+        <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search invoice no., voucher key, or party..."
-            className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-2 text-sm"
+            className="khata-input w-full pl-9"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          className="khata-input text-xs"
         >
           <option value="">All statuses</option>
           <option value="open">Open</option>
@@ -106,7 +129,7 @@ export default function InvoicesPage() {
         <select
           value={bucketFilter}
           onChange={(e) => setBucketFilter(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+          className="khata-input text-xs"
         >
           <option value="">All aging buckets</option>
           <option value="upcoming">Upcoming</option>
@@ -124,93 +147,109 @@ export default function InvoicesPage() {
             value={disputeReason}
             onChange={(e) => setDisputeReason(e.target.value)}
             placeholder="Dispute reason"
-            className="rounded-lg border border-border bg-card px-3 py-2 text-xs w-60"
+            className="khata-input w-64 text-xs"
           />
         )}
       </div>
 
-      <section className="rounded-xl border border-border bg-card overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
+      <section className="khata-sheet overflow-x-auto">
+        <table className="khata-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5">Invoice</th>
-              <th className="px-4 py-2.5">Party</th>
-              <th className="px-4 py-2.5">Due / Aging</th>
-              <th className="px-4 py-2.5">Bill (NPR)</th>
-              <th className="px-4 py-2.5">Allocated</th>
-              <th className="px-4 py-2.5">Adj Net</th>
-              <th className="px-4 py-2.5">Outstanding</th>
-              <th className="px-4 py-2.5">Status</th>
-              {canDispute && <th className="px-4 py-2.5">Action</th>}
+              <th>Invoice</th>
+              <th>Party</th>
+              <th>Due / Aging</th>
+              <th className="text-right">Bill (NPR)</th>
+              <th className="text-right">Allocated</th>
+              <th className="text-right">Adj Net</th>
+              <th className="text-right">Outstanding</th>
+              <th>Status</th>
+              {canDispute && <th className="text-right">Action</th>}
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={canDispute ? 9 : 8} className="px-4 py-6 text-center text-muted-foreground">
+                <td
+                  colSpan={canDispute ? 9 : 8}
+                  className="py-8 text-center text-xs text-muted-foreground"
+                >
                   Loading invoices...
                 </td>
               </tr>
             ) : invoices.length === 0 ? (
               <tr>
-                <td colSpan={canDispute ? 9 : 8} className="px-4 py-6 text-center text-muted-foreground">
+                <td
+                  colSpan={canDispute ? 9 : 8}
+                  className="py-8 text-center text-xs text-muted-foreground"
+                >
                   No invoices found.
                 </td>
               </tr>
             ) : (
               invoices.map((inv) => (
-                <tr key={inv.id} className="border-b border-border last:border-none hover:bg-muted/30">
-                  <td className="px-4 py-2.5">
-                    <div className="font-medium">{inv.invoice_number}</div>
+                <tr key={inv.id}>
+                  <td>
+                    <div className="font-mono font-semibold text-foreground">
+                      {inv.invoice_number}
+                    </div>
                     <div className="font-mono text-[11px] text-muted-foreground">
                       {inv.busy_voucher_key}
                     </div>
                   </td>
-                  <td className="px-4 py-2.5">
+                  <td>
                     <div className="font-medium">{inv.party_name}</div>
-                    <div className="text-xs text-muted-foreground">{inv.party_code}</div>
+                    <div className="font-mono text-[11px] text-muted-foreground">
+                      {inv.party_code}
+                    </div>
                   </td>
-                  <td className="px-4 py-2.5 text-xs">
-                    <div>{formatShortDate(inv.due_date)}</div>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
-                      {formatAgingBucket(inv.aging_bucket)}
-                    </span>
+                  <td className="text-xs">
+                    <div className="mb-1 text-foreground">{formatShortDate(inv.due_date)}</div>
+                    <StatusPill
+                      label={formatAgingBucket(inv.aging_bucket)}
+                      tone={
+                        inv.aging_bucket === "current" || inv.aging_bucket === "upcoming"
+                          ? "neutral"
+                          : inv.aging_bucket === "due_today" || inv.aging_bucket === "1-7"
+                            ? "warning"
+                            : "danger"
+                      }
+                    />
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums text-xs">
+                  <td className="ledger-nums text-right font-mono text-xs">
                     {formatNpr(inv.invoice_amount, false)}
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums text-xs text-emerald-600 dark:text-emerald-400">
+                  <td className="ledger-nums text-right font-mono text-xs text-emerald-700 dark:text-emerald-400">
                     {formatNpr(inv.allocated_amount, false)}
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums text-xs">
+                  <td className="ledger-nums text-right font-mono text-xs">
                     {formatNpr(inv.linked_adjustment_net, false)}
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums font-semibold">
+                  <td className="ledger-nums text-right font-mono font-bold text-primary">
                     {formatNpr(inv.outstanding_amount)}
                   </td>
-                  <td className="px-4 py-2.5 text-xs">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-medium ${
+                  <td>
+                    <StatusPill
+                      label={formatStatus(inv.status)}
+                      tone={
                         inv.is_disputed
-                          ? "bg-destructive/15 text-destructive"
+                          ? "danger"
                           : inv.status === "paid"
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : "bg-muted text-foreground"
-                      }`}
-                    >
-                      {formatStatus(inv.status)}
-                    </span>
+                            ? "success"
+                            : "neutral"
+                      }
+                    />
                   </td>
                   {canDispute && (
-                    <td className="px-4 py-2.5 text-xs">
+                    <td className="text-right">
                       <button
                         type="button"
                         onClick={() =>
                           disputeMutation.mutate({ id: inv.id, is_disputed: !inv.is_disputed })
                         }
-                        className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 hover:bg-muted"
+                        className="khata-btn-outline text-[11px]"
                       >
-                        <ShieldAlert className="h-3.5 w-3.5" />
+                        <ShieldAlert className="h-3.5 w-3.5 text-accent-warm" />
                         {inv.is_disputed ? "Clear" : "Dispute"}
                       </button>
                     </td>

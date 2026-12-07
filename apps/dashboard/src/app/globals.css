@@ -3,33 +3,95 @@
 @tailwind utilities;
 
 :root {
-  --background: 210 20% 98%;
-  --foreground: 222 47% 11%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --primary: 199 89% 32%;
-  --primary-foreground: 0 0% 100%;
-  --muted: 210 40% 94%;
-  --muted-foreground: 215 16% 42%;
-  --border: 214 32% 88%;
-  --destructive: 0 72% 51%;
+  --background: 40 28% 95%;
+  --foreground: 165 14% 12%;
+  --card: 40 45% 99%;
+  --card-foreground: 165 14% 12%;
+  --primary: 168 72% 21%;
+  --primary-foreground: 40 45% 98%;
+  --accent-warm: 18 64% 46%;
+  --rail: 163 23% 10%;
+  --rail-foreground: 40 30% 92%;
+  --surface-subtle: 38 25% 91%;
+  --muted: 38 22% 90%;
+  --muted-foreground: 160 8% 42%;
+  --border: 36 22% 85%;
+  --destructive: 0 70% 48%;
 }
 
 .dark {
-  --background: 222 47% 7%;
-  --foreground: 210 40% 96%;
-  --card: 222 41% 11%;
-  --card-foreground: 210 40% 96%;
-  --primary: 199 89% 48%;
-  --primary-foreground: 222 47% 11%;
-  --muted: 217 33% 17%;
-  --muted-foreground: 215 20% 65%;
-  --border: 217 33% 21%;
-  --destructive: 0 63% 45%;
+  --background: 156 11% 7%;
+  --foreground: 40 20% 93%;
+  --card: 158 10% 10%;
+  --card-foreground: 40 20% 93%;
+  --primary: 164 58% 45%;
+  --primary-foreground: 160 30% 8%;
+  --accent-warm: 24 78% 58%;
+  --rail: 160 16% 6%;
+  --rail-foreground: 40 18% 90%;
+  --surface-subtle: 156 10% 13%;
+  --muted: 158 9% 16%;
+  --muted-foreground: 40 10% 62%;
+  --border: 156 10% 19%;
+  --destructive: 0 65% 52%;
 }
 
-body {
-  background-color: hsl(var(--background));
-  color: hsl(var(--foreground));
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  .ledger-nums {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
+
+  .khata-sheet {
+    @apply rounded-lg border border-border bg-card;
+    box-shadow: 0 1px 2px rgba(20, 28, 24, 0.04), 0 4px 12px -4px rgba(20, 28, 24, 0.05);
+  }
+
+  .khata-strip {
+    @apply grid divide-y divide-border rounded-lg border border-border bg-card md:divide-x md:divide-y-0;
+    box-shadow: 0 1px 2px rgba(20, 28, 24, 0.04), 0 4px 12px -4px rgba(20, 28, 24, 0.05);
+  }
+
+  .khata-table {
+    @apply w-full border-collapse text-left text-[13px];
+  }
+
+  .khata-table thead th {
+    @apply border-b border-border bg-surface-subtle/70 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground;
+  }
+
+  .khata-table tbody tr {
+    @apply border-b border-border/75 transition-colors last:border-b-0 hover:bg-surface-subtle/50;
+  }
+
+  .khata-table tbody td {
+    @apply px-4 py-2.5 align-middle;
+  }
+
+  .khata-input {
+    @apply rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15;
+  }
+
+  .khata-btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-sm transition-all hover:brightness-110 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .khata-btn-outline {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle disabled:pointer-events-none disabled:opacity-50;
+  }
 }

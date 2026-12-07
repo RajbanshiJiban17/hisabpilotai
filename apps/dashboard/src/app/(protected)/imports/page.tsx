@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
+import { FileSpreadsheet, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -16,6 +16,7 @@ import {
   type ImportUploadResponse,
   type MappingPreviewResult,
 } from "@/lib/api";
+import { NoticeBar, PageHeader, StatusPill } from "@/components/ui/WorkspacePrimitives";
 
 const DATASETS: readonly DatasetType[] = [
   "party",
@@ -117,41 +118,25 @@ export default function ImportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
-        {freshness && (
-          <div
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
-              freshness.is_stale
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
-            }`}
-          >
-            {freshness.is_stale ? (
-              <AlertTriangle className="h-3.5 w-3.5" />
-            ) : (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            )}
-            <span>
-              {t("freshness")}: {freshness.is_stale ? t("stale") : t("fresh")} ({freshness.reason})
-            </span>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="BUSY Accounting Ingestion"
+        title={t("title")}
+        subtitle="Upload CSV/XLSX exports, validate headers with saved column mappings, and inspect quarantined rows."
+        actions={
+          freshness && (
+            <StatusPill
+              label={`${t("freshness")}: ${freshness.is_stale ? t("stale") : t("fresh")} (${freshness.reason})`}
+              tone={freshness.is_stale ? "warning" : "success"}
+            />
+          )
+        }
+      />
 
-      {errorMsg && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {errorMsg}
-        </div>
-      )}
-      {feedback && (
-        <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm text-foreground">
-          {feedback}
-        </div>
-      )}
+      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
+      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+        <section className="khata-sheet space-y-4 p-5">
           <div className="flex items-center gap-2 font-semibold">
             <Upload className="h-4 w-4 text-primary" />
             <h2>{t("uploadTitle")}</h2>

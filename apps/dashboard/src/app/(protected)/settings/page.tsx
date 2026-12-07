@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, GitCompare, Play, RotateCcw, Settings, Trash2 } from "lucide-react";
+import { Calendar, GitCompare, Play, RotateCcw, Trash2 } from "lucide-react";
 
 import {
   ApiError,
@@ -26,6 +26,7 @@ import {
   formatStage,
   formatStepName,
 } from "@/lib/format";
+import { NoticeBar, PageHeader } from "@/components/ui/WorkspacePrimitives";
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
@@ -241,48 +242,37 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Settings className="h-6 w-6 text-primary" />
-            Reminder Policy & Settings
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Control when customers are reminded, test scenarios safely without sending messages, and manage holidays.
-            {activePolicy ? ` Active rules: Version ${activePolicy.version}.` : ""}
-          </p>
-        </div>
-        {canManagePolicy && (
-          <button
-            type="button"
-            onClick={() => evaluateNowMutation.mutate()}
-            disabled={evaluateNowMutation.isPending}
-            className="rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-medium hover:bg-muted"
-          >
-            Save Today&apos;s Evaluation Snapshot
-          </button>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="Rules Engine & Dry-Run Lab"
+        title="Reminder Policy & Settings"
+        subtitle={`Control when customers are reminded, test scenarios safely without sending messages, and manage holidays.${
+          activePolicy ? ` Active rules: Version ${activePolicy.version}.` : ""
+        }`}
+        actions={
+          canManagePolicy && (
+            <button
+              type="button"
+              onClick={() => evaluateNowMutation.mutate()}
+              disabled={evaluateNowMutation.isPending}
+              className="khata-btn-outline"
+            >
+              Save Today&apos;s Evaluation Snapshot
+            </button>
+          )
+        }
+      />
 
-      {feedback && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-600 dark:text-emerald-400">
-          {feedback}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {errorMsg}
-        </div>
-      )}
+      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
+      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="inline-flex flex-wrap rounded-md border border-border bg-surface-subtle p-1">
         <button
           type="button"
           onClick={() => setTab("simulator")}
-          className={`rounded-lg px-4 py-2 text-xs font-semibold ${
+          className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
             tab === "simulator"
-              ? "bg-primary text-primary-foreground"
-              : "border border-border bg-card hover:bg-muted"
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           Test Policy (Simulator)
@@ -290,30 +280,30 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setTab("policy")}
-          className={`rounded-lg px-4 py-2 text-xs font-semibold ${
+          className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
             tab === "policy"
-              ? "bg-primary text-primary-foreground"
-              : "border border-border bg-card hover:bg-muted"
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          Rules & Version History ({policies.length})
+          Rules &amp; Version History ({policies.length})
         </button>
         <button
           type="button"
           onClick={() => setTab("holidays")}
-          className={`rounded-lg px-4 py-2 text-xs font-semibold ${
+          className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
             tab === "holidays"
-              ? "bg-primary text-primary-foreground"
-              : "border border-border bg-card hover:bg-muted"
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          Holidays & Overdue Summary
+          Holidays &amp; Overdue Summary
         </button>
       </div>
 
       {tab === "simulator" && (
         <div className="space-y-5">
-          <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+          <section className="khata-sheet space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold">

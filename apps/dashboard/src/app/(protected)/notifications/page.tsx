@@ -25,6 +25,7 @@ import {
   formatStage,
   formatStatus,
 } from "@/lib/format";
+import { NoticeBar, PageHeader, StatCell } from "@/components/ui/WorkspacePrimitives";
 
 type TabKey = "queue" | "sandbox" | "templates" | "channels";
 
@@ -287,107 +288,86 @@ export default function NotificationsPage() {
   const counts = queueStatus?.counts_by_status ?? {};
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Reminders &amp; Messaging Queue</h1>
-          <p className="text-xs text-muted-foreground">
-            Safe idempotent dispatch, consolidated party reminders, EN/NE approved templates, and delivery tracking.
-          </p>
-        </div>
-
-        {canTrigger && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => enqueueMut.mutate()}
-              disabled={enqueueMut.isPending}
-              className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
-            >
-              {enqueueMut.isPending ? "Evaluating..." : "Evaluate & Queue Reminders"}
-            </button>
-            <button
-              type="button"
-              onClick={() => processMut.mutate()}
-              disabled={processMut.isPending || queueStatus?.queue_paused}
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-            >
-              {processMut.isPending ? "Processing..." : "Process Queue Now"}
-            </button>
-            {canManage && (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Outbound Collections Orchestrator"
+        title="Reminders & Messaging Queue"
+        subtitle="Safe idempotent dispatch, consolidated party reminders, EN/NE approved templates, and delivery tracking."
+        actions={
+          canTrigger && (
+            <>
               <button
                 type="button"
-                onClick={() => pauseToggleMut.mutate(!queueStatus?.queue_paused)}
-                disabled={pauseToggleMut.isPending}
-                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                onClick={() => enqueueMut.mutate()}
+                disabled={enqueueMut.isPending}
+                className="khata-btn-outline"
               >
-                {queueStatus?.queue_paused ? "Resume Queue" : "Pause Queue"}
+                {enqueueMut.isPending ? "Evaluating..." : "Evaluate & Queue Reminders"}
               </button>
-            )}
-          </div>
-        )}
-      </div>
+              <button
+                type="button"
+                onClick={() => processMut.mutate()}
+                disabled={processMut.isPending || queueStatus?.queue_paused}
+                className="khata-btn-primary"
+              >
+                {processMut.isPending ? "Processing..." : "Process Queue Now"}
+              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => pauseToggleMut.mutate(!queueStatus?.queue_paused)}
+                  disabled={pauseToggleMut.isPending}
+                  className="khata-btn-outline"
+                >
+                  {queueStatus?.queue_paused ? "Resume Queue" : "Pause Queue"}
+                </button>
+              )}
+            </>
+          )
+        }
+      />
 
-      {bannerMsg && (
-        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
-          {bannerMsg}
-        </div>
-      )}
-      {bannerErr && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {bannerErr}
-        </div>
-      )}
+      {bannerMsg && <NoticeBar tone="success">{bannerMsg}</NoticeBar>}
+      {bannerErr && <NoticeBar tone="danger">{bannerErr}</NoticeBar>}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="rounded-lg border border-border bg-card p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Effective Send Mode
-          </p>
-          <p className="mt-1 text-base font-semibold">
-            {queueStatus?.effective_send_mode === "live"
-              ? "Live Sending"
-              : queueStatus?.effective_send_mode === "sandbox"
-                ? "Sandbox (Local Inbox)"
-                : "Dry Run (No External Send)"}
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            {queueStatus?.queue_paused ? "Queue is PAUSED" : "Queue active"}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Queued / Ready
-          </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums">
-            {(counts.queued ?? 0) + (counts.approved ?? 0)}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Needs Approval
-          </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums">{counts.awaiting_approval ?? 0}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Sent / Delivered
-          </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-            {(counts.sent ?? 0) + (counts.delivered ?? 0)}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Blocked / Failed / Dead Letter
-          </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-            {(counts.blocked ?? 0) + (counts.failed ?? 0) + (counts.dead_letter ?? 0)}
-          </p>
-        </div>
-      </div>
+      <section className="khata-strip grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+        <StatCell
+          label="Effective Send Mode"
+          value={
+            <span className="text-sm font-bold">
+              {queueStatus?.effective_send_mode === "live"
+                ? "Live Sending"
+                : queueStatus?.effective_send_mode === "sandbox"
+                  ? "Sandbox (Local Inbox)"
+                  : "Dry Run"}
+            </span>
+          }
+          subtext={queueStatus?.queue_paused ? "Queue PAUSED" : "Queue active"}
+          tone={queueStatus?.effective_send_mode === "live" ? "success" : "warning"}
+        />
+        <StatCell
+          label="Queued / Ready"
+          value={((counts.queued ?? 0) + (counts.approved ?? 0)).toLocaleString("en-IN")}
+          tone="primary"
+        />
+        <StatCell label="Needs Approval" value={(counts.awaiting_approval ?? 0).toLocaleString("en-IN")} />
+        <StatCell
+          label="Sent / Delivered"
+          value={((counts.sent ?? 0) + (counts.delivered ?? 0)).toLocaleString("en-IN")}
+          tone="success"
+        />
+        <StatCell
+          label="Blocked / Failed / DLQ"
+          value={(
+            (counts.blocked ?? 0) +
+            (counts.failed ?? 0) +
+            (counts.dead_letter ?? 0)
+          ).toLocaleString("en-IN")}
+          tone="warning"
+        />
+      </section>
 
-      <div className="flex flex-wrap gap-1 border-b border-border pb-2">
+      <div className="inline-flex flex-wrap rounded-md border border-border bg-surface-subtle p-1">
         {(
           [
             ["queue", "Queue & History"],
@@ -400,10 +380,10 @@ export default function NotificationsPage() {
             key={key}
             type="button"
             onClick={() => setActiveTab(key)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+            className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               activeTab === key
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted"
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {label}
@@ -442,18 +422,18 @@ export default function NotificationsPage() {
               </select>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-border bg-card">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/50 text-muted-foreground">
+            <div className="khata-sheet overflow-x-auto">
+              <table className="khata-table text-xs">
+                <thead>
                   <tr>
-                    <th className="px-3 py-2 font-medium">Customer &amp; Invoices</th>
-                    <th className="px-3 py-2 font-medium">Stage &amp; Channel</th>
-                    <th className="px-3 py-2 text-right font-medium">Amount</th>
-                    <th className="px-3 py-2 font-medium">Status / Delivery</th>
-                    <th className="px-3 py-2 font-medium">Actions</th>
+                    <th>Customer &amp; Invoices</th>
+                    <th>Stage &amp; Channel</th>
+                    <th className="text-right">Amount</th>
+                    <th>Status / Delivery</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody>
                   {notifications.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">

@@ -1,18 +1,20 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckSquare,
+  Command,
   FileSpreadsheet,
   FileText,
   Globe,
   History,
   LayoutDashboard,
   LogOut,
+  Menu,
   MessageSquare,
   Moon,
   Receipt,
@@ -21,16 +23,18 @@ import {
   Sun,
   Users,
   Wallet,
+  X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { ApiError, apiFetch, type AuthStatus } from "@/lib/api";
-import { getNavItemsForRole, ROLE_LABELS } from "@/lib/rbac";
+import { getNavItemsForRole, ROLE_LABELS, type NavKey } from "@/lib/rbac";
+import { HisabMark } from "./HisabMark";
 import { ModeBanner } from "./ModeBanner";
 import { useTheme } from "./ThemeProvider";
 import { useAppLocale } from "./LocaleProvider";
 
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+const ICON_MAP: Record<NavKey, React.ComponentType<{ className?: string }>> = {
   overview: LayoutDashboard,
   parties: Users,
   invoices: FileText,
@@ -45,6 +49,13 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   settings: Settings,
 };
 
+const NAV_GROUPS: ReadonlyArray<{ label: string; keys: readonly NavKey[] }> = [
+  { label: "Desk", keys: ["overview"] },
+  { label: "Ledger & Sync", keys: ["parties", "invoices", "payments", "imports"] },
+  { label: "Collections & Risk", keys: ["approvals", "notifications", "exceptions"] },
+  { label: "Control & Audit", keys: ["reports", "users", "audit", "settings"] },
+];
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -55,6 +66,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tApp = useTranslations("app");
   const { theme, toggleTheme } = useTheme();
   const { toggleLocale } = useAppLocale();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickFilter, setQuickFilter] = useState("");
 
   const { data, isLoading, error } = useQuery<AuthStatus, ApiError>({
     queryKey: ["auth", "me"],
@@ -68,6 +82,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [isLoading, error, data, router]);
 
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setQuickOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setQuickOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const navItems = useMemo(
+    () => (data?.authenticated ? getNavItemsForRole(data.user.role) : []),
+    [data],
+  );
+  const navByKey = useMemo(() => new Map(navItems.map((i) => [i.key, i])), [navItems]);
+
   if (isLoading || !data?.authenticated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
@@ -77,7 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const { user } = data;
-  const navItems = getNavItemsForRole(user.role);
+  const activeNav = navItems.find((i) => i.href === pathname);
 
   const handleLogout = async () => {
     try {
@@ -88,83 +125,242 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <ModeBanner
-        dataMode={user.data_mode}
-        sendMode={user.send_mode}
-        goLiveApproved={user.go_live_approved}
-      />
-      <div className="flex flex-1">
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card md:flex">
-          <div className="border-b border-border px-5 py-4">
-            <div className="text-base font-bold tracking-tight text-primary">{tApp("name")}</div>
-            <div className="mt-0.5 text-xs text-muted-foreground truncate">{user.company_name}</div>
-          </div>
-          <nav className="flex-1 space-y-1 p-3" aria-label="Sidebar Navigation">
-            {navItems.map((item) => {
-              const Icon = ICON_MAP[item.key] || LayoutDashboard;
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-primary text-primary-foreground"
-                      : "text-foreground/80 hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{tNav(item.key)}</span>
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="border-t border-border p-4 text-xs">
-            <div className="font-semibold truncate">{user.full_name}</div>
-            <div className="text-muted-foreground">{ROLE_LABELS[user.role]}</div>
-          </div>
-        </aside>
+  const quickResults = navItems.filter((item) => {
+    const q = quickFilter.trim().toLowerCase();
+    if (!q) return true;
+    return tNav(item.key).toLowerCase().includes(q) || item.key.includes(q);
+  });
 
-        <div className="flex flex-1 flex-col">
-          <header className="flex h-14 items-center justify-between border-b border-border bg-card px-4 md:px-6">
-            <div className="text-sm font-semibold md:hidden">{tApp("name")}</div>
-            <div className="hidden text-xs text-muted-foreground md:block">
-              {user.timezone} • {user.currency}
+  const renderRailContent = () => (
+    <>
+      <div className="border-b border-white/10 px-4 py-4">
+        <div className="flex items-center gap-2.5">
+          <HisabMark className="h-8 w-8 shrink-0" />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold tracking-tight text-rail-foreground">
+              {tApp("name")}
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleLocale}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
-                aria-label="Toggle language"
-              >
-                <Globe className="h-3.5 w-3.5" />
-                {tCommon("language")}
-              </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
-                aria-label="Toggle theme"
-              >
-                {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                {theme === "dark" ? tCommon("light") : tCommon("dark")}
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-destructive hover:bg-muted"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                {tAuth("logout")}
-              </button>
-            </div>
-          </header>
-          <main className="flex-1 p-4 md:p-6">{children}</main>
+            <div className="truncate text-[11px] text-white/55">{user.company_name}</div>
+          </div>
         </div>
       </div>
+
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Sidebar Navigation">
+        {NAV_GROUPS.map((group) => {
+          const items = group.keys
+            .map((k) => navByKey.get(k))
+            .filter((item): item is NonNullable<typeof item> => Boolean(item));
+          if (items.length === 0) return null;
+          return (
+            <div key={group.label} className="space-y-1">
+              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">
+                {group.label}
+              </div>
+              {items.map((item) => {
+                const Icon = ICON_MAP[item.key] || LayoutDashboard;
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    className={`group flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors ${
+                      active
+                        ? "bg-white/12 text-white shadow-sm"
+                        : "text-white/70 hover:bg-white/[0.06] hover:text-white"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${
+                          active ? "text-[#E6A37E]" : "text-white/50 group-hover:text-white/80"
+                        }`}
+                      />
+                      <span className="truncate">{tNav(item.key)}</span>
+                    </span>
+                    {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6A37E]" />}
+                  </Link>
+                );
+              })}
+            </div>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-white/10 p-3.5 text-xs">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#0F5C4D] font-mono text-xs font-bold text-white">
+            {user.full_name.slice(0, 2).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate font-semibold text-rail-foreground">{user.full_name}</div>
+            <div className="truncate text-[11px] text-white/55">{ROLE_LABELS[user.role]}</div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-white/10 bg-rail text-rail-foreground md:flex">
+        {renderRailContent()}
+      </aside>
+
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/55"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex w-64 max-w-[82vw] flex-col bg-rail text-rail-foreground shadow-xl">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              className="absolute right-3 top-3 rounded p-1 text-white/70 hover:bg-white/10"
+              aria-label="Close navigation"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {renderRailContent()}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ModeBanner
+          dataMode={user.data_mode}
+          sendMode={user.send_mode}
+          goLiveApproved={user.go_live_approved}
+        />
+
+        <header className="flex h-13 items-center justify-between border-b border-border bg-card/90 px-4 py-2 backdrop-blur-sm md:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="inline-flex rounded-md border border-border p-1.5 hover:bg-surface-subtle md:hidden"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground truncate">
+              <span className="font-semibold text-foreground">
+                {activeNav ? tNav(activeNav.key) : tApp("name")}
+              </span>
+              <span className="hidden sm:inline text-border">/</span>
+              <span className="hidden sm:inline font-mono text-[11px]">
+                {user.timezone} • {user.currency}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickFilter("");
+                setQuickOpen(true);
+              }}
+              className="hidden sm:inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+            >
+              <Command className="h-3 w-3" />
+              <span>Jump</span>
+              <kbd className="rounded border border-border bg-card px-1 font-mono text-[10px]">
+                Ctrl K
+              </kbd>
+            </button>
+            <button
+              type="button"
+              onClick={toggleLocale}
+              className="khata-btn-outline px-2.5 py-1 text-[11px]"
+              aria-label="Toggle language"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              {tCommon("language")}
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="khata-btn-outline px-2.5 py-1 text-[11px]"
+              aria-label="Toggle theme"
+            >
+              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">
+                {theme === "dark" ? tCommon("light") : tCommon("dark")}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="khata-btn-outline px-2.5 py-1 text-[11px] text-destructive hover:bg-destructive/10"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{tAuth("logout")}</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1380px] flex-1 p-4 md:p-7">{children}</main>
+      </div>
+
+      {quickOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-20 px-4"
+          onClick={() => setQuickOpen(false)}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
+              <Command className="h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                autoFocus
+                value={quickFilter}
+                onChange={(e) => setQuickFilter(e.target.value)}
+                placeholder="Go to module (invoices, approvals, parties...)"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              />
+              <button
+                type="button"
+                onClick={() => setQuickOpen(false)}
+                className="text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-1.5">
+              {quickResults.map((item) => {
+                const Icon = ICON_MAP[item.key] || LayoutDashboard;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setQuickOpen(false);
+                      router.push(item.href);
+                    }}
+                    className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-xs font-medium hover:bg-surface-subtle"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 text-primary" />
+                      <span>{tNav(item.key)}</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{item.href}</span>
+                  </button>
+                );
+              })}
+              {quickResults.length === 0 && (
+                <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                  No matching modules.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

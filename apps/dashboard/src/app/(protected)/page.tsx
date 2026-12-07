@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, CheckCircle2, Play, RefreshCw, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import {
   apiFetch,
@@ -16,8 +18,14 @@ import {
   type ImportJobRecord,
   type ReconciliationReportRecord,
 } from "@/lib/api";
-import { formatDateTime, formatNpr, formatStatus } from "@/lib/format";
+import { formatAgingBucket, formatDateTime, formatNpr, formatStatus } from "@/lib/format";
 import { getNavItemsForRole, ROLE_LABELS, type NavKey } from "@/lib/rbac";
+import {
+  NoticeBar,
+  PageHeader,
+  StatCell,
+  StatusPill,
+} from "@/components/ui/WorkspacePrimitives";
 
 const IMPORT_VIEW_ROLES = new Set([
   "owner_admin",
@@ -31,7 +39,17 @@ const EXCEPTION_VIEW_ROLES = new Set([
   "supervisor_approver",
 ]);
 
-const UPCOMING_MODULES = new Set<NavKey>([]);
+const BUCKET_ORDER = ["current", "due_today", "1_7", "8_15", "16_30", "31_60", "60_plus"];
+
+const BAR_COLORS: Record<string, string> = {
+  current: "#0F5C4D",
+  due_today: "#2A7D6B",
+  "1_7": "#D49B38",
+  "8_15": "#D97736",
+  "16_30": "#C25934",
+  "31_60": "#A93B2B",
+  "60_plus": "#7C2318",
+};
 
 export default function OverviewPage() {
   const qc = useQueryClient();
@@ -86,7 +104,9 @@ export default function OverviewPage() {
       }),
     onSuccess: (res) => {
       setOpsBanner(
-        `Daily summary generated for ${res.summary_date}${res.email_sent ? ` (${res.email_recipient_count} owner email(s) queued/recorded)` : ""}.`,
+        `Daily summary generated for ${res.summary_date}${
+          res.email_sent ? ` (${res.email_recipient_count} owner email(s) queued/recorded)` : ""
+        }.`,
       );
       void qc.invalidateQueries({ queryKey: ["reports", "daily-summaries"] });
     },
@@ -126,316 +146,375 @@ export default function OverviewPage() {
     enabled: canReadExceptions,
   });
 
+  const agingChartData = useMemo(() => {
+    if (!report) return [];
+    const totals = new Map<string, number>();
+    for (const row of report.invoice_rows) {
+      const val = Number.parseFloat(row.computed_outstanding);
+      if (!Number.isFinite(val) || val <= 0) continue;
+      totals.set(row.aging_bucket, (totals.get(row.aging_bucket) ?? 0) + val);
+    }
+    return BUCKET_ORDER.filter((b) => (totals.get(b) ?? 0) > 0).map((b) => ({
+      bucket: b,
+      label: formatAgingBucket(b),
+      amount: Math.round((totals.get(b) ?? 0) * 100) / 100,
+    }));
+  }, [report]);
+
   if (!data) return null;
 
   const recentJobs = jobs.slice(0, 5);
-  const roleNavItems = getNavItemsForRole(data.user.role).filter(
-    (item) => item.key !== "overview",
-  );
+  const roleNavItems: Array<{ key: NavKey; href: string }> = getNavItemsForRole(data.user.role)
+    .filter((item) => item.key !== "overview")
+    .map((item) => ({ key: item.key, href: item.href }));
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("welcome")}</h1>
-          <p className="text-sm text-muted-foreground">
-            {data.user.company_name} • {ROLE_LABELS[data.user.role]}
-          </p>
-        </div>
-        {canReadImports && freshness && (
-          <Link
-            href="/imports"
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${
-              freshness.is_stale
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-            }`}
-          >
-            {freshness.is_stale ? tImports("stale") : tImports("fresh")} •{" "}
-            {formatDateTime(freshness.last_successful_import_at)}
-          </Link>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="Treasury & Collections Desk"
+        title={t("welcome")}
+        subtitle={`${data.user.company_name} • ${ROLE_LABELS[data.user.role]}`}
+        actions={
+          <>
+            {canReadImports && freshness && (
+              <Link href="/imports">
+                <StatusPill
+                  label={`${freshness.is_stale ? tImports("stale") : tImports("fresh")} • ${formatDateTime(freshness.last_successful_import_at)}`}
+                  tone={freshness.is_stale ? "warning" : "success"}
+                />
+              </Link>
+            )}
+            {canGenerateSummary && (
+              <button
+                type="button"
+                onClick={() => genSummaryMut.mutate()}
+                disabled={genSummaryMut.isPending}
+                className="khata-btn-outline"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${genSummaryMut.isPending ? "animate-spin" : ""}`}
+                />
+                {genSummaryMut.isPending ? "Generating..." : "Refresh Summary"}
+              </button>
+            )}
+            {canManageOps && (
+              <button
+                type="button"
+                onClick={() => runPipelineMut.mutate()}
+                disabled={runPipelineMut.isPending}
+                className="khata-btn-primary"
+              >
+                <Play className="h-3.5 w-3.5" />
+                {runPipelineMut.isPending ? "Running Pipeline..." : "Run Daily Pipeline"}
+              </button>
+            )}
+          </>
+        }
+      />
 
+      {opsBanner && <NoticeBar tone="success">{opsBanner}</NoticeBar>}
+
+      {/* Unified Horizontal Accounting Strip */}
       {report && (
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Link
-            href="/invoices"
-            className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
-          >
-            <div className="text-xs font-medium text-muted-foreground">
-              Total Receivable (Net)
-            </div>
-            <div className="mt-1.5 text-xl font-bold text-primary">
-              {formatNpr(report.totals.computed_net_outstanding)}
-            </div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              Across {report.totals.total_invoices_count.toLocaleString("en-IN")} sales bills
-            </div>
+        <section className="khata-strip grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <Link href="/invoices" className="block transition-colors hover:bg-surface-subtle/60">
+            <StatCell
+              label="Total Receivable (Net)"
+              value={formatNpr(report.totals.computed_net_outstanding)}
+              subtext={`Across ${report.totals.total_invoices_count.toLocaleString("en-IN")} sales bills`}
+              tone="primary"
+            />
           </Link>
 
-          <Link
-            href="/payments"
-            className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
-          >
-            <div className="text-xs font-medium text-muted-foreground">
-              Payments Allocated
-            </div>
-            <div className="mt-1.5 text-xl font-bold text-emerald-600 dark:text-emerald-400">
-              {formatNpr(report.totals.total_payments_allocated)}
-            </div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              Unapplied: {formatNpr(report.totals.total_unapplied_receipts)}
-            </div>
+          <Link href="/payments" className="block transition-colors hover:bg-surface-subtle/60">
+            <StatCell
+              label="Payments Allocated"
+              value={formatNpr(report.totals.total_payments_allocated)}
+              subtext={`Unapplied: ${formatNpr(report.totals.total_unapplied_receipts)}`}
+              tone="success"
+            />
           </Link>
 
-          <Link
-            href="/reports"
-            className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
-          >
-            <div className="text-xs font-medium text-muted-foreground">
-              Customer Advances
-            </div>
-            <div className="mt-1.5 text-xl font-bold">
-              {formatNpr(report.totals.total_advance_receipts)}
-            </div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              {report.party_rows.length} active customer accounts
-            </div>
+          <Link href="/reports" className="block transition-colors hover:bg-surface-subtle/60">
+            <StatCell
+              label="Customer Advances"
+              value={formatNpr(report.totals.total_advance_receipts)}
+              subtext={`${report.party_rows.length} active customer accounts`}
+            />
           </Link>
 
           <Link
             href={canReadExceptions ? "/exceptions" : "/reports"}
-            className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
+            className="block transition-colors hover:bg-surface-subtle/60"
           >
-            <div className="text-xs font-medium text-muted-foreground">
-              {canReadExceptions ? "Items Needing Review" : tCommon("role")}
-            </div>
-            <div className="mt-1.5 text-xl font-bold text-amber-600 dark:text-amber-400">
-              {canReadExceptions ? openExceptions.length : ROLE_LABELS[data.user.role]}
-            </div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              {canReadExceptions
-                ? "Unmatched receipts, similar names, or missing contacts"
-                : `${data.user.timezone} • ${data.user.currency}`}
-            </div>
+            <StatCell
+              label={canReadExceptions ? "Items Needing Review" : tCommon("role")}
+              value={canReadExceptions ? openExceptions.length : ROLE_LABELS[data.user.role]}
+              subtext={
+                canReadExceptions
+                  ? "Unmatched receipts, duplicates, or missing contacts"
+                  : `${data.user.timezone} • ${data.user.currency}`
+              }
+              tone={canReadExceptions && openExceptions.length > 0 ? "warning" : "default"}
+            />
           </Link>
         </section>
       )}
 
-      {opsBanner && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
-          {opsBanner}
-        </div>
-      )}
-
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-border bg-card p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Visual Ageing Breakdown + Telemetry */}
+      <section className="grid gap-5 lg:grid-cols-12">
+        <div className="khata-sheet p-5 lg:col-span-7">
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
             <div>
-              <h2 className="text-base font-semibold">Daily Owner Summary</h2>
+              <h2 className="text-sm font-bold tracking-tight">Receivables Ageing Composition</h2>
               <p className="text-xs text-muted-foreground">
-                Verified daily brief computed from live invoices, payments, approvals, and reminders.
+                Open NPR balance distributed across due and overdue buckets.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {canGenerateSummary && (
-                <button
-                  type="button"
-                  onClick={() => genSummaryMut.mutate()}
-                  disabled={genSummaryMut.isPending}
-                  className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50"
-                >
-                  {genSummaryMut.isPending ? "Generating..." : "Refresh Summary"}
-                </button>
-              )}
-              {canManageOps && (
-                <button
-                  type="button"
-                  onClick={() => runPipelineMut.mutate()}
-                  disabled={runPipelineMut.isPending}
-                  className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                >
-                  {runPipelineMut.isPending ? "Running Pipeline..." : "Run Daily Pipeline"}
-                </button>
-              )}
-            </div>
+            <Link
+              href="/invoices"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            >
+              Inspect Bills <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
 
-          {summaries.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              No daily summary generated yet. Click &quot;Refresh Summary&quot; or &quot;Run Daily Pipeline&quot;.
-            </p>
+          {agingChartData.length === 0 ? (
+            <div className="flex h-52 items-center justify-center text-xs text-muted-foreground">
+              No positive open balances in the current ledger snapshot.
+            </div>
           ) : (
-            <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">
-                  Summary for {summaries[0]?.summary_date}
-                  {!summaries[0]?.is_read && (
-                    <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] text-primary">
-                      Unread
-                    </span>
-                  )}
-                </span>
-                {summaries[0] && !summaries[0].is_read && (
-                  <button
-                    type="button"
-                    onClick={() => markReadMut.mutate(summaries[0]!.id)}
-                    className="text-[11px] font-medium text-primary hover:underline"
-                  >
-                    Mark Read
-                  </button>
-                )}
-              </div>
-              <pre className="whitespace-pre-wrap font-sans text-xs text-muted-foreground leading-relaxed">
-                {summaries[0]?.narrative_text}
-              </pre>
+            <div className="mt-4 h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={agingChartData}
+                  margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+                >
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={64}
+                    tickFormatter={(v: number) =>
+                      v >= 100000 ? `${(v / 100000).toFixed(1)}L` : `${Math.round(v / 1000)}k`
+                    }
+                  />
+                  <Tooltip
+                    formatter={(val) => [formatNpr(String(val ?? 0)), "Outstanding"]}
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--card))",
+                      borderColor: "hsl(var(--border))",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={44}>
+                    {agingChartData.map((entry) => (
+                      <Cell key={entry.bucket} fill={BAR_COLORS[entry.bucket] ?? "#0F5C4D"} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           )}
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="khata-sheet p-5 lg:col-span-5">
+          <div className="flex items-center justify-between border-b border-border pb-3">
             <div>
-              <h2 className="text-base font-semibold">System Health &amp; Stale-Data Monitor</h2>
+              <h2 className="text-sm font-bold tracking-tight">System Health &amp; Sync Pulse</h2>
               <p className="text-xs text-muted-foreground">
-                Live API, MySQL, Redis, Scheduler, Sync Agent, Messaging Providers, and Disk checks.
+                Live API, MySQL, Queue, Channels &amp; Disk checks.
               </p>
             </div>
             {detailedHealth && (
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+              <StatusPill
+                label={detailedHealth.overall_status.toUpperCase()}
+                tone={
                   detailedHealth.overall_status === "ok"
-                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    ? "success"
                     : detailedHealth.overall_status === "degraded"
-                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                }`}
-              >
-                {detailedHealth.overall_status.toUpperCase()}
-              </span>
+                      ? "warning"
+                      : "danger"
+                }
+                pulse={detailedHealth.overall_status !== "ok"}
+              />
             )}
           </div>
 
           {detailedHealth?.stale_data_alert && (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-              Stale-Data Alert: Scheduled BUSY import is missing or overdue; financial reminders are safely paused.
+            <div className="mt-3">
+              <NoticeBar tone="warning">
+                Stale-Data Alert: Scheduled BUSY import is missing or overdue; financial reminders
+                are paused.
+              </NoticeBar>
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="mt-3 divide-y divide-border/70 rounded-md border border-border bg-background/60">
             {(detailedHealth?.components ?? []).map((comp) => (
               <div
                 key={comp.name}
-                className="flex items-center justify-between rounded border border-border bg-background px-2.5 py-1.5"
+                className="flex items-center justify-between px-3 py-1.5 text-xs"
               >
-                <span className="font-medium capitalize">{comp.name.replaceAll("_", " ")}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    comp.status === "ok"
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : comp.status === "warning"
-                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                        : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                  }`}
-                >
-                  {comp.status}
+                <span className="font-medium capitalize text-foreground/90">
+                  {comp.name.replaceAll("_", " ")}
                 </span>
+                <StatusPill
+                  label={comp.status}
+                  tone={
+                    comp.status === "ok"
+                      ? "success"
+                      : comp.status === "warning"
+                        ? "warning"
+                        : "danger"
+                  }
+                />
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      <div className="rounded-xl border border-border bg-card p-6">
-        <h2 className="text-base font-semibold">{t("roleFeaturesTitle")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("roleFeaturesDesc")}</p>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {roleNavItems.map((item) => {
-            const isUpcoming = UPCOMING_MODULES.has(item.key);
-            return (
-              <Link
-                key={item.key}
-                href={item.href}
-                className="flex flex-col justify-between rounded-lg border border-border bg-background p-4 transition-colors hover:border-primary/60 hover:bg-muted/40"
-              >
+      {/* Owner Brief Memo + Workspace Index */}
+      <section className="grid gap-5 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-7">
+          <div className="khata-sheet overflow-hidden border-t-2 border-t-accent-warm p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-accent-warm" />
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm">{tNav(item.key)}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        isUpcoming
-                          ? "bg-muted text-muted-foreground"
-                          : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      }`}
-                    >
-                      {isUpcoming ? "Soon" : t("statusLive")}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
-                    {t(`featureDesc.${item.key}`)}
+                  <h2 className="text-sm font-bold tracking-tight">Daily Owner Brief</h2>
+                  <p className="text-[11px] text-muted-foreground">
+                    Verified brief computed strictly from live DB figures.
                   </p>
                 </div>
-                <div className="mt-3 text-xs font-medium text-primary">
-                  {t("openModule")} →
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-
-      {canReadImports && (
-        <div className="rounded-xl border border-border bg-card p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold">{t("syncImportSummary")}</h2>
-              <p className="text-xs text-muted-foreground">{t("day3Note")}</p>
+              </div>
+              {summaries[0] && !summaries[0].is_read && (
+                <button
+                  type="button"
+                  onClick={() => markReadMut.mutate(summaries[0]!.id)}
+                  className="khata-btn-outline text-[11px]"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+                  Mark Read
+                </button>
+              )}
             </div>
-            <Link
-              href="/imports"
-              className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
-            >
-              {t("openImports")}
-            </Link>
+
+            {summaries.length === 0 ? (
+              <p className="py-6 text-xs text-muted-foreground">
+                No daily summary generated yet. Click &quot;Refresh Summary&quot; or &quot;Run Daily
+                Pipeline&quot;.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-mono font-semibold text-foreground">
+                    MEMO DATE: {summaries[0]?.summary_date}
+                  </span>
+                  {!summaries[0]?.is_read && <StatusPill label="Unread" tone="primary" />}
+                </div>
+                <pre className="whitespace-pre-wrap rounded-md border border-border bg-surface-subtle/50 p-3.5 font-sans text-xs leading-relaxed text-foreground/85">
+                  {summaries[0]?.narrative_text}
+                </pre>
+              </div>
+            )}
           </div>
 
-          {recentJobs.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">{t("noImportsYet")}</p>
-          ) : (
-            <div className="mt-4 divide-y divide-border rounded-lg border border-border bg-background">
-              {recentJobs.map((job) => (
-                <Link
-                  key={job.id}
-                  href={`/imports?job=${job.id}`}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm transition-colors hover:bg-muted/40"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-medium">{job.source_file}</span>
-                    <span className="rounded bg-muted px-2 py-0.5 text-xs capitalize text-muted-foreground">
-                      {job.dataset_type}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-4 text-xs">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                      {job.accepted_rows.toLocaleString("en-IN")} imported
-                    </span>
-                    {job.quarantined_rows > 0 && (
-                      <span className="text-amber-600 dark:text-amber-400 font-medium">
-                        {job.quarantined_rows} flagged
-                      </span>
-                    )}
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
-                      {formatStatus(job.status)}
-                    </span>
-                  </div>
+          {canReadImports && (
+            <div className="khata-sheet overflow-hidden">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+                <div>
+                  <h2 className="text-sm font-bold tracking-tight">{t("syncImportSummary")}</h2>
+                  <p className="text-[11px] text-muted-foreground">{t("day3Note")}</p>
+                </div>
+                <Link href="/imports" className="khata-btn-outline">
+                  {t("openImports")}
                 </Link>
-              ))}
+              </div>
+
+              {recentJobs.length === 0 ? (
+                <p className="p-5 text-xs text-muted-foreground">{t("noImportsYet")}</p>
+              ) : (
+                <table className="khata-table">
+                  <thead>
+                    <tr>
+                      <th>Source File</th>
+                      <th>Dataset</th>
+                      <th className="text-right">Imported</th>
+                      <th className="text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recentJobs.map((job) => (
+                      <tr key={job.id}>
+                        <td>
+                          <Link
+                            href={`/imports?job=${job.id}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {job.source_file}
+                          </Link>
+                        </td>
+                        <td className="capitalize text-muted-foreground">{job.dataset_type}</td>
+                        <td className="ledger-nums text-right">
+                          <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                            {job.accepted_rows.toLocaleString("en-IN")}
+                          </span>
+                          {job.quarantined_rows > 0 && (
+                            <span className="ml-2 text-xs text-accent-warm">
+                              ({job.quarantined_rows} flagged)
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right">
+                          <StatusPill
+                            label={formatStatus(job.status)}
+                            tone={job.status === "succeeded" ? "success" : "warning"}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           )}
         </div>
-      )}
+
+        <div className="khata-sheet h-fit overflow-hidden lg:col-span-5">
+          <div className="border-b border-border px-5 py-3.5">
+            <h2 className="text-sm font-bold tracking-tight">{t("roleFeaturesTitle")}</h2>
+            <p className="text-[11px] text-muted-foreground">{t("roleFeaturesDesc")}</p>
+          </div>
+          <div className="divide-y divide-border/75">
+            {roleNavItems.map((item) => (
+              <Link
+                key={item.key}
+                href={item.href}
+                className="group flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-surface-subtle/60"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-foreground group-hover:text-primary">
+                    {tNav(item.key)}
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {t(`featureDesc.${item.key}`)}
+                  </div>
+                </div>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
