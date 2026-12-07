@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Phone, Search, ShieldBan, UserPlus } from "lucide-react";
+import { AlertTriangle, Phone, Search, ShieldBan, UserPlus, Users } from "lucide-react";
 
 import {
   ApiError,
@@ -14,6 +14,7 @@ import {
 } from "@/lib/api";
 import { formatNpr, formatStatus } from "@/lib/format";
 import {
+  EmptyState,
   NoticeBar,
   PageHeader,
   StatusPill,
@@ -200,8 +201,16 @@ export default function PartiesPage() {
         }
       />
 
-      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
-      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
+      {feedback && (
+        <NoticeBar tone="success" onDismiss={() => setFeedback(null)}>
+          {feedback}
+        </NoticeBar>
+      )}
+      {errorMsg && (
+        <NoticeBar tone="danger" onDismiss={() => setErrorMsg(null)}>
+          {errorMsg}
+        </NoticeBar>
+      )}
 
       {mergeReviews.length > 0 && (
         <section className="khata-sheet border-l-4 border-l-amber-500 p-4 space-y-3">
@@ -283,119 +292,128 @@ export default function PartiesPage() {
         </select>
       </div>
 
-      <section className="khata-sheet overflow-x-auto">
-        <table className="khata-table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Party Name</th>
-              <th>Primary Contact</th>
-              <th className="text-right">Open Bills</th>
-              <th className="text-right">Outstanding (NPR)</th>
-              <th className="text-right">Unapplied</th>
-              <th>Status / Flags</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading ? (
+      <div className="grid items-start gap-5 lg:grid-cols-12">
+        <section className="khata-sheet overflow-x-auto lg:col-span-7">
+          <table className="khata-table">
+            <thead>
               <tr>
-                <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                  Loading parties...
-                </td>
+                <th>Code</th>
+                <th>Party Name</th>
+                <th>Primary Contact</th>
+                <th className="text-right">Bills</th>
+                <th className="text-right">Outstanding</th>
+                <th>Flags</th>
               </tr>
-            ) : parties.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                  No parties matched your filter.
-                </td>
-              </tr>
-            ) : (
-              parties.map((party) => (
-                <tr
-                  key={party.id}
-                  onClick={() => {
-                    setSelectedPartyId(party.id);
-                    setNoteInput(party.account_notes ?? "");
-                  }}
-                  className={`cursor-pointer ${
-                    selectedPartyId === party.id ? "bg-primary/5" : ""
-                  }`}
-                >
-                  <td className="font-mono text-xs font-medium text-muted-foreground">
-                    {party.busy_party_code}
-                  </td>
-                  <td className="font-semibold text-foreground">{party.display_name}</td>
-                  <td className="text-xs text-muted-foreground">
-                    {party.primary_phone || party.primary_email || "Missing contact"}
-                  </td>
-                  <td className="ledger-nums text-right font-mono text-xs">
-                    {party.open_invoice_count}
-                  </td>
-                  <td className="ledger-nums text-right font-mono font-bold text-primary">
-                    {formatNpr(party.total_outstanding)}
-                  </td>
-                  <td className="ledger-nums text-right font-mono text-xs text-emerald-700 dark:text-emerald-400">
-                    {formatNpr(party.unapplied_credit)}
-                  </td>
-                  <td className="space-x-1.5">
-                    <StatusPill
-                      label={formatStatus(party.status)}
-                      tone={party.status === "active" ? "success" : "neutral"}
-                    />
-                    {(party.opted_out || party.dnc_active) && (
-                      <StatusPill label="Do Not Contact" tone="danger" />
-                    )}
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
+                    Loading parties...
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </section>
+              ) : parties.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
+                    No parties matched your filter.
+                  </td>
+                </tr>
+              ) : (
+                parties.map((party) => (
+                  <tr
+                    key={party.id}
+                    onClick={() => {
+                      setSelectedPartyId(party.id);
+                      setNoteInput(party.account_notes ?? "");
+                    }}
+                    className={`cursor-pointer ${
+                      selectedPartyId === party.id ? "bg-primary/5" : ""
+                    }`}
+                  >
+                    <td className="font-mono text-xs font-medium text-muted-foreground">
+                      {party.busy_party_code}
+                    </td>
+                    <td>
+                      <div className="font-semibold text-foreground">{party.display_name}</div>
+                      <div className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+                        Adv: {formatNpr(party.unapplied_credit)}
+                      </div>
+                    </td>
+                    <td className="text-xs text-muted-foreground">
+                      {party.primary_phone || party.primary_email || "Missing contact"}
+                    </td>
+                    <td className="ledger-nums text-right font-mono text-xs">
+                      {party.open_invoice_count}
+                    </td>
+                    <td className="ledger-nums text-right font-mono font-bold text-primary">
+                      {formatNpr(party.total_outstanding)}
+                    </td>
+                    <td className="space-x-1">
+                      <StatusPill
+                        label={formatStatus(party.status)}
+                        tone={party.status === "active" ? "success" : "neutral"}
+                      />
+                      {(party.opted_out || party.dnc_active) && (
+                        <StatusPill label="DNC" tone="danger" />
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </section>
 
-      {detail && (
-        <section className="khata-sheet border-t-2 border-t-primary p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-            <div>
-              <h2 className="text-base font-bold tracking-tight">
-                {detail.party.display_name}{" "}
-                <span className="font-mono text-xs font-normal text-muted-foreground">
-                  ({detail.party.busy_party_code})
-                </span>
-              </h2>
-              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-                Credit Limit: NPR {detail.party.credit_limit} • Total Outstanding: NPR{" "}
-                {detail.party.total_outstanding}
-              </p>
-            </div>
-            {canWriteContacts && (
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  value={dncReason}
-                  onChange={(e) => setDncReason(e.target.value)}
-                  placeholder="DNC / opt-out reason"
-                  className="khata-input py-1 text-xs"
-                />
-                <input
-                  type="date"
-                  value={dncReviewDate}
-                  onChange={(e) => setDncReviewDate(e.target.value)}
-                  title="Review date"
-                  className="khata-input py-1 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => toggleDncMutation.mutate(!detail.party.dnc_active)}
-                  className="khata-btn-outline"
-                >
-                  <ShieldBan className="h-3.5 w-3.5 text-accent-warm" />
-                  {detail.party.dnc_active ? "Clear DNC Hold" : "Place DNC Hold"}
-                </button>
+        <aside className="khata-sheet border-t-2 border-t-primary p-5 space-y-4 lg:col-span-5 lg:sticky lg:top-6">
+          {!detail ? (
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="Select a customer account"
+              description="Click any party row on the left to inspect verified contacts, opt-out / DNC suppression controls, notes, and recent bills."
+            />
+          ) : (
+            <>
+              <div className="space-y-3 border-b border-border pb-4">
+                <div>
+                  <h2 className="text-base font-bold tracking-tight">
+                    {detail.party.display_name}{" "}
+                    <span className="font-mono text-xs font-normal text-muted-foreground">
+                      ({detail.party.busy_party_code})
+                    </span>
+                  </h2>
+                  <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                    Credit Limit: NPR {detail.party.credit_limit} • Outstanding: NPR{" "}
+                    {detail.party.total_outstanding}
+                  </p>
+                </div>
+                {canWriteContacts && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={dncReason}
+                      onChange={(e) => setDncReason(e.target.value)}
+                      placeholder="DNC / opt-out reason"
+                      className="khata-input flex-1 min-w-[140px] py-1 text-xs"
+                    />
+                    <input
+                      type="date"
+                      value={dncReviewDate}
+                      onChange={(e) => setDncReviewDate(e.target.value)}
+                      title="Review date"
+                      className="khata-input py-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleDncMutation.mutate(!detail.party.dnc_active)}
+                      className="khata-btn-outline"
+                    >
+                      <ShieldBan className="h-3.5 w-3.5 text-accent-warm" />
+                      {detail.party.dnc_active ? "Clear DNC" : "DNC Hold"}
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+              <div className="space-y-4">
             <div className="space-y-3 rounded-md border border-border bg-surface-subtle/40 p-4">
               <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
                 <Phone className="h-3.5 w-3.5 text-primary" />
@@ -547,9 +565,11 @@ export default function PartiesPage() {
                 ))}
               </div>
             </div>
-          </div>
-        </section>
-      )}
+              </div>
+            </>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

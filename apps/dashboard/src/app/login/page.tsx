@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowRight, CheckCircle2, Globe, Lock, Moon, Sun } from "lucide-react";
+import { ArrowRight, CheckCircle2, Eye, EyeOff, Globe, Lock, Moon, Sun } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { ApiError, apiFetch, type AuthStatus } from "@/lib/api";
@@ -26,6 +26,7 @@ export default function LoginPage() {
   const tCommon = useTranslations("common");
   const { theme, toggleTheme } = useTheme();
   const { toggleLocale } = useAppLocale();
+  const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -216,13 +217,23 @@ export default function LoginPage() {
               >
                 {t("password")}
               </label>
-              <input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                {...register("password")}
-                className="khata-input w-full py-2"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  {...register("password")}
+                  className="khata-input w-full py-2 pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
               {errors.password && (
                 <p className="mt-1 text-xs text-destructive">{errors.password.message}</p>
               )}

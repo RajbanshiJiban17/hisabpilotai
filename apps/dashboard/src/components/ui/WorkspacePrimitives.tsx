@@ -1,4 +1,5 @@
 import React from "react";
+import { X } from "lucide-react";
 
 interface PageHeaderProps {
   eyebrow?: string;
@@ -71,9 +72,11 @@ export function StatusPill({
 
 export function NoticeBar({
   tone = "success",
+  onDismiss,
   children,
 }: {
   tone?: "success" | "warning" | "danger";
+  onDismiss?: () => void;
   children: React.ReactNode;
 }) {
   const styles =
@@ -82,7 +85,48 @@ export function NoticeBar({
       : tone === "warning"
         ? "border-amber-600/40 border-l-4 border-l-amber-600 bg-amber-500/10 text-amber-800 dark:text-amber-200"
         : "border-emerald-600/40 border-l-4 border-l-emerald-600 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200";
-  return <div className={`rounded-md border px-3.5 py-2.5 text-xs font-medium ${styles}`}>{children}</div>;
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-xs font-medium ${styles}`}
+    >
+      <div>{children}</div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="rounded p-0.5 opacity-70 transition-opacity hover:opacity-100"
+          aria-label="Dismiss notification"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon?: React.ReactNode;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+      {icon && (
+        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-subtle text-muted-foreground">
+          {icon}
+        </div>
+      )}
+      <div className="text-xs font-semibold text-foreground">{title}</div>
+      {description && <p className="max-w-sm text-[11px] text-muted-foreground">{description}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
 }
 
 export function StatCell({

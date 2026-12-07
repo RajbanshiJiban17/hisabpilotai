@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, CheckCircle2, Play, RefreshCw, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -41,6 +42,30 @@ const EXCEPTION_VIEW_ROLES = new Set([
 
 const BUCKET_ORDER = ["current", "due_today", "1_7", "8_15", "16_30", "31_60", "60_plus"];
 
+const BUCKET_TO_INVOICE_FILTER: Record<string, string> = {
+  current: "upcoming",
+  due_today: "due_today",
+  "1_7": "1-7",
+  "8_15": "8-15",
+  "16_30": "16-30",
+  "31_60": "31-60",
+  "60_plus": "60+",
+};
+
+const DAILY_PIPELINE_STAGES = [
+  "import",
+  "validate",
+  "reconcile",
+  "calculate",
+  "policy",
+  "prepare",
+  "approval",
+  "queue",
+  "send",
+  "track",
+  "report",
+] as const;
+
 const BAR_COLORS: Record<string, string> = {
   current: "#0F5C4D",
   due_today: "#2A7D6B",
@@ -52,8 +77,10 @@ const BAR_COLORS: Record<string, string> = {
 };
 
 export default function OverviewPage() {
+  const router = useRouter();
   const qc = useQueryClient();
   const [opsBanner, setOpsBanner] = useState<string | null>(null);
+  const [selectedSummaryIdx, setSelectedSummaryIdx] = useState(0);
   const t = useTranslations("overview");
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
@@ -212,7 +239,11 @@ export default function OverviewPage() {
         }
       />
 
-      {opsBanner && <NoticeBar tone="success">{opsBanner}</NoticeBar>}
+      {opsBanner && (
+        <NoticeBar tone="success" onDismiss={() => setOpsBanner(null)}>
+          {opsBanner}
+        </NoticeBar>
+      )}
 
       {/* Unified Horizontal Accounting Strip */}
       {report && (
@@ -258,6 +289,66 @@ export default function OverviewPage() {
               tone={canReadExceptions && openExceptions.length > 0 ? "warning" : "default"}
             />
           </Link>
+        </section>
+      )}
+
+      {/* 11-Stage Daily Automation Pipeline Stepper */}
+      {detailedHealth && (
+        <section className="khata-sheet p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              Daily Cycle Pipeline (11 Stages)
+            </div>
+            {(() => {
+              const overall = detailedHealth.recent_jobs.find(
+                (j) => j.job_type === "daily_pipeline",
+              );
+              return overall ? (
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  Last run: {formatDateTime(overall.last_run_at)}
+                  {overall.last_duration_ms !== null ? ` (${overall.last_duration_ms} ms)` : ""}
+                </span>
+              ) : (
+                <span className="text-[11px] text-muted-foreground">Not triggered yet today</span>
+              );
+            })()}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-11">
+            {DAILY_PIPELINE_STAGES.map((stage, idx) => {
+              const job = detailedHealth.recent_jobs.find(
+                (j) => j.job_type === `pipeline_${stage}`,
+              );
+              const status = job?.run_status ?? "idle";
+              const dotClass =
+                status === "succeeded"
+                  ? "bg-emerald-500"
+                  : status === "failed"
+                    ? "bg-destructive"
+                    : status === "running"
+                      ? "bg-amber-500 animate-pulse"
+                      : "bg-border";
+              return (
+                <div
+                  key={stage}
+                  title={job?.last_error || `${stage}: ${status}`}
+                  className="rounded-md border border-border bg-surface-subtle/40 px-2.5 py-2 text-[11px]"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+                  </div>
+                  <div className="mt-1 font-semibold capitalize text-foreground">{stage}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground">
+                    {job?.last_duration_ms !== null && job?.last_duration_ms !== undefined
+                      ? `${job.last_duration_ms}ms`
+                      : status}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -314,7 +405,18 @@ export default function OverviewPage() {
                       fontSize: "12px",
                     }}
                   />
-                  <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={44}>
+                  <Bar
+                    dataKey="amount"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={44}
+                    className="cursor-pointer"
+                    onClick={(entry: { bucket?: string }) => {
+                      const mapped = entry?.bucket
+                        ? BUCKET_TO_INVOICE_FILTER[entry.bucket]
+                        : undefined;
+                      router.push(mapped ? `/invoices?aging_bucket=${mapped}` : "/invoices");
+                    }}
+                  >
                     {agingChartData.map((entry) => (
                       <Cell key={entry.bucket} fill={BAR_COLORS[entry.bucket] ?? "#0F5C4D"} />
                     ))}
@@ -386,46 +488,66 @@ export default function OverviewPage() {
       <section className="grid gap-5 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-7">
           <div className="khata-sheet overflow-hidden border-t-2 border-t-accent-warm p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-accent-warm" />
-                <div>
-                  <h2 className="text-sm font-bold tracking-tight">Daily Owner Brief</h2>
-                  <p className="text-[11px] text-muted-foreground">
-                    Verified brief computed strictly from live DB figures.
-                  </p>
-                </div>
-              </div>
-              {summaries[0] && !summaries[0].is_read && (
-                <button
-                  type="button"
-                  onClick={() => markReadMut.mutate(summaries[0]!.id)}
-                  className="khata-btn-outline text-[11px]"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-                  Mark Read
-                </button>
-              )}
-            </div>
+            {(() => {
+              const activeSummary = summaries[selectedSummaryIdx] ?? summaries[0] ?? null;
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-accent-warm" />
+                      <div>
+                        <h2 className="text-sm font-bold tracking-tight">Daily Owner Brief</h2>
+                        <p className="text-[11px] text-muted-foreground">
+                          Verified brief computed strictly from live DB figures.
+                        </p>
+                      </div>
+                    </div>
+                    {activeSummary && !activeSummary.is_read && (
+                      <button
+                        type="button"
+                        onClick={() => markReadMut.mutate(activeSummary.id)}
+                        className="khata-btn-outline text-[11px]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+                        Mark Read
+                      </button>
+                    )}
+                  </div>
 
-            {summaries.length === 0 ? (
-              <p className="py-6 text-xs text-muted-foreground">
-                No daily summary generated yet. Click &quot;Refresh Summary&quot; or &quot;Run Daily
-                Pipeline&quot;.
-              </p>
-            ) : (
-              <div className="mt-3 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-semibold text-foreground">
-                    MEMO DATE: {summaries[0]?.summary_date}
-                  </span>
-                  {!summaries[0]?.is_read && <StatusPill label="Unread" tone="primary" />}
-                </div>
-                <pre className="whitespace-pre-wrap rounded-md border border-border bg-surface-subtle/50 p-3.5 font-sans text-xs leading-relaxed text-foreground/85">
-                  {summaries[0]?.narrative_text}
-                </pre>
-              </div>
-            )}
+                  {!activeSummary ? (
+                    <p className="py-6 text-xs text-muted-foreground">
+                      No daily summary generated yet. Click &quot;Refresh Summary&quot; or &quot;Run
+                      Daily Pipeline&quot;.
+                    </p>
+                  ) : (
+                    <div className="mt-3 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          {summaries.map((s, idx) => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => setSelectedSummaryIdx(idx)}
+                              className={`rounded px-2 py-1 font-mono text-[11px] transition-colors ${
+                                idx === (summaries[selectedSummaryIdx] ? selectedSummaryIdx : 0)
+                                  ? "bg-primary text-primary-foreground font-semibold"
+                                  : "border border-border bg-surface-subtle/50 text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {s.summary_date}
+                            </button>
+                          ))}
+                        </div>
+                        {!activeSummary.is_read && <StatusPill label="Unread" tone="primary" />}
+                      </div>
+                      <pre className="whitespace-pre-wrap rounded-md border border-border bg-surface-subtle/50 p-3.5 font-sans text-xs leading-relaxed text-foreground/85">
+                        {activeSummary.narrative_text}
+                      </pre>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {canReadImports && (

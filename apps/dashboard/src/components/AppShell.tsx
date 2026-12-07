@@ -27,7 +27,13 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { ApiError, apiFetch, type AuthStatus } from "@/lib/api";
+import {
+  ApiError,
+  apiFetch,
+  type ApprovalTaskRecord,
+  type AuthStatus,
+  type ExceptionItemRecord,
+} from "@/lib/api";
 import { getNavItemsForRole, ROLE_LABELS, type NavKey } from "@/lib/rbac";
 import { HisabMark } from "./HisabMark";
 import { ModeBanner } from "./ModeBanner";
@@ -75,6 +81,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     queryFn: () => apiFetch<AuthStatus>("/auth/me"),
     retry: false,
   });
+
+  const canSeeApprovals = Boolean(
+    data?.authenticated && ["owner_admin", "supervisor_approver"].includes(data.user.role),
+  );
+  const canSeeExceptions = Boolean(
+    data?.authenticated &&
+      ["owner_admin", "accounts_manager", "accounts_staff", "supervisor_approver"].includes(
+        data.user.role,
+      ),
+  );
+
+  const { data: pendingApprovals = [] } = useQuery<ApprovalTaskRecord[]>({
+    queryKey: ["approvals", "nav-badge"],
+    queryFn: () => apiFetch<ApprovalTaskRecord[]>("/approvals?decision=pending"),
+    enabled: canSeeApprovals,
+    staleTime: 30_000,
+  });
+
+  const { data: openExceptions = [] } = useQuery<ExceptionItemRecord[]>({
+    queryKey: ["exceptions", "nav-badge"],
+    queryFn: () => apiFetch<ExceptionItemRecord[]>("/exceptions?status=open"),
+    enabled: canSeeExceptions,
+    staleTime: 30_000,
+  });
+
+  const badgeCountByKey: Partial<Record<NavKey, number>> = {
+    approvals: pendingApprovals.length,
+    exceptions: openExceptions.length,
+  };
 
   useEffect(() => {
     if (!isLoading && (error || !data?.authenticated)) {
@@ -177,7 +212,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       />
                       <span className="truncate">{tNav(item.key)}</span>
                     </span>
-                    {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6A37E]" />}
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {(badgeCountByKey[item.key] ?? 0) > 0 && (
+                        <span className="ledger-nums rounded-full bg-[#C25934] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+                          {badgeCountByKey[item.key]}
+                        </span>
+                      )}
+                      {active && <span className="h-1.5 w-1.5 rounded-full bg-[#E6A37E]" />}
+                    </span>
                   </Link>
                 );
               })}

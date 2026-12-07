@@ -45,9 +45,14 @@
   }
   body {
     background-color: hsl(var(--background));
+    background-image: radial-gradient(circle at 80% 0%, rgba(15, 92, 77, 0.045), transparent 45%);
     color: hsl(var(--foreground));
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
+  }
+  *:focus-visible {
+    outline: 2px solid hsl(var(--primary) / 0.5);
+    outline-offset: 2px;
   }
 }
 

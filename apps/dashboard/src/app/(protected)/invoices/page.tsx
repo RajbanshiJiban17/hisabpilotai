@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, ShieldAlert } from "lucide-react";
 
@@ -26,6 +26,11 @@ export default function InvoicesPage() {
   const [disputeReason, setDisputeReason] = useState("Customer balance/quality claim under review");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("aging_bucket");
+    if (param) setBucketFilter(param);
+  }, []);
 
   const { data: auth } = useQuery<AuthStatus>({
     queryKey: ["auth", "me"],
@@ -101,8 +106,16 @@ export default function InvoicesPage() {
         />
       </section>
 
-      {feedback && <NoticeBar tone="success">{feedback}</NoticeBar>}
-      {errorMsg && <NoticeBar tone="danger">{errorMsg}</NoticeBar>}
+      {feedback && (
+        <NoticeBar tone="success" onDismiss={() => setFeedback(null)}>
+          {feedback}
+        </NoticeBar>
+      )}
+      {errorMsg && (
+        <NoticeBar tone="danger" onDismiss={() => setErrorMsg(null)}>
+          {errorMsg}
+        </NoticeBar>
+      )}
 
       <div className="khata-sheet flex flex-wrap items-center gap-3 p-3.5">
         <div className="relative min-w-[220px] flex-1">
