@@ -617,6 +617,112 @@ export interface ProcessQueueResult {
   skipped_duplicate_send_count: number;
 }
 
+export interface PriorReminderHistoryItem {
+  notification_id: number;
+  stage: string;
+  channel: string;
+  status: string;
+  amount_npr: string | null;
+  sent_at: string | null;
+  created_at: string;
+}
+
+export interface ApprovalTaskRecord {
+  id: number;
+  company_id: number;
+  notification_id: number;
+  trigger_reason: string;
+  assigned_to_user_id: number | null;
+  assigned_to_name: string | null;
+  decided_by_user_id: number | null;
+  decided_by_name: string | null;
+  decision: string;
+  edited_content: string | null;
+  comments: string | null;
+  deferred_until: string | null;
+  decided_at: string | null;
+  expires_at: string | null;
+  escalated: boolean;
+  escalated_at: string | null;
+  is_expired: boolean;
+  created_at: string;
+  party_id: number;
+  party_name: string;
+  party_code: string;
+  invoice_refs: string[];
+  amount_npr: string | null;
+  due_date: string | null;
+  channel: string;
+  stage: string;
+  language: string;
+  subject_snapshot: string | null;
+  proposed_content: string;
+  notification_status: string;
+  prior_history: PriorReminderHistoryItem[];
+}
+
+export interface DailySummaryRecord {
+  id: number;
+  company_id: number;
+  summary_date: string;
+  generated_at: string;
+  metrics_json: Record<string, unknown>;
+  narrative_text: string;
+  ai_used: boolean;
+  email_sent: boolean;
+  email_recipient_count: number;
+  provider_reference: string | null;
+  is_read: boolean;
+}
+
+export interface PipelineStageResultRecord {
+  stage: string;
+  job_type: string;
+  status: string;
+  duration_ms: number;
+  metrics: Record<string, unknown>;
+  error: string | null;
+}
+
+export interface DailyPipelineRunRecord {
+  company_id: number;
+  as_of_utc: string;
+  overall_status: string;
+  stages: PipelineStageResultRecord[];
+  summary_id: number | null;
+}
+
+export interface SystemJobRecord {
+  id: number;
+  company_id: number;
+  job_type: string;
+  schedule: string;
+  run_status: string;
+  retry_count: number;
+  last_error: string | null;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  last_duration_ms: number | null;
+  last_result_json: Record<string, unknown> | null;
+}
+
+export interface DetailedHealthComponentRecord {
+  name: string;
+  status: "ok" | "warning" | "unavailable";
+  detail: string;
+  meta: Record<string, unknown>;
+}
+
+export interface DetailedHealthRecord {
+  overall_status: "ok" | "degraded" | "unhealthy";
+  checked_at: string;
+  data_mode: string;
+  send_mode: string;
+  stale_data_alert: boolean;
+  components: DetailedHealthComponentRecord[];
+  recent_jobs: SystemJobRecord[];
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const parts = document.cookie.split("; ");

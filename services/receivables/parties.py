@@ -435,3 +435,107 @@ def set_do_not_contact(
     db.commit()
     db.refresh(dnc)
     return dnc
+
+
+def update_contact_suppression(
+    db: Session,
+    *,
+    company_id: int,
+    party_id: int,
+    contact_id: int,
+    opted_out: bool,
+    consent_status: ConsentStatus,
+    reason: str,
+    review_date: date | None,
+    actor_user_id: int,
+    actor_role: str,
+) -> PartyContact:
+    """Suppress (opt-out) or re-enable an existing contact with reason, review_date, & audit."""
+    contact = db.execute(
+        select(PartyContact).where(
+            PartyContact.id == contact_id,
+            PartyContact.party_id == party_id,
+            PartyContact.company_id == company_id,
+        )
+    ).scalar_one_or_none()
+    if contact is None:
+        raise ValueError("Contact not found")
+
+    clean_reason = reason.strip()
+    if len(clean_reason) < 3:
+        raise ValueError("Reason must be at least 3 characters")
+
+    before = {
+        "opted_out": contact.opted_out,
+        "consent_status": contact.consent_status.value,
+    }
+    contact.opted_out = opted_out
+    contact.consent_status = consent_status
+    now = datetime.now(UTC)
+
+    if opted_out or consent_status == ConsentStatus.REVOKED:
+        existing_dnc = db.execute(
+            select(DoNotContact).where(
+                DoNotContact.company_id == company_id,
+                DoNotContact.party_id == party_id,
+                DoNotContact.contact_id == contact_id,
+                DoNotContact.active.is_(True),
+            )
+        ).scalar_one_or_none()
+        if existing_dnc is None:
+            db.add(
+                DoNotContact(
+                    company_id=company_id,
+                    party_id=party_id,
+                    contact_id=contact_id,
+                    channel="all",
+                    reason=clean_reason,
+                    review_date=review_date,
+                    active=True,
+                    created_by=actor_user_id,
+                )
+            )
+        else:
+            existing_dnc.reason = clean_reason
+            existing_dnc.review_date = review_date
+    elif not opted_out and consent_status == ConsentStatus.GRANTED:
+        active_dncs = list(
+            db.execute(
+                select(DoNotContact).where(
+                    DoNotContact.company_id == company_id,
+                    DoNotContact.party_id == party_id,
+                    DoNotContact.contact_id == contact_id,
+                    DoNotContact.active.is_(True),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for dnc_row in active_dncs:
+            dnc_row.active = False
+            dnc_row.re_enabled_by = actor_user_id
+            dnc_row.re_enabled_at = now
+
+    AuditService.record_event(
+        db,
+        company_id=company_id,
+        actor_user_id=actor_user_id,
+        actor_role=actor_role,
+        action=(
+            "party.contact_suppressed"
+            if (opted_out or consent_status == ConsentStatus.REVOKED)
+            else "party.contact_reenabled"
+        ),
+        entity_type="party_contact",
+        entity_id=contact.id,
+        before=before,
+        after={
+            "opted_out": contact.opted_out,
+            "consent_status": contact.consent_status.value,
+            "reason": clean_reason,
+            "review_date": review_date.isoformat() if review_date else None,
+        },
+    )
+    db.commit()
+    db.refresh(contact)
+    return contact

@@ -176,6 +176,13 @@ const STATUS_LABELS: Record<string, string> = {
   dead_letter: "Dead Letter",
   accepted: "Recorded (Dry-Run)",
   unknown: "Unknown (Unconfirmed)",
+  pending: "Pending Review",
+  edited_approved: "Edited & Approved",
+  rejected: "Rejected",
+  deferred: "Deferred",
+  idle: "Idle",
+  running: "Running",
+  succeeded: "Succeeded",
 };
 
 export function formatStatus(status: string): string {

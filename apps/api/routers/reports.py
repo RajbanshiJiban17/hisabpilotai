@@ -5,13 +5,23 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from apps.api.deps import require_permission
+from apps.api.deps import require_csrf, require_permission
+from services.pipeline.daily_pipeline import run_end_to_end_daily_pipeline
+from services.reporting.daily_summary import generate_and_deliver_daily_summary
 from services.reporting.reconciliation_report import build_reconciliation_report
-from shared.db.models.core import User
+from shared.db.models.core import SystemJob, User
+from shared.db.models.notifications import DailySummary
 from shared.db.session import get_db
+from shared.schemas.day6 import (
+    DailyPipelineRunResponse,
+    DailySummaryGenerateRequest,
+    DailySummaryOut,
+    SystemJobOut,
+)
 from shared.schemas.receivables import (
     CompanyReconciliationTotalsOut,
     InvoiceReconciliationRowOut,
@@ -95,3 +105,100 @@ def get_reconciliation_report(
             for r in report.invoice_rows
         ],
     )
+
+
+@router.get("/daily-summaries", response_model=list[DailySummaryOut])
+def list_daily_summaries(
+    current_user: Annotated[User, Depends(require_permission(Permission.REPORTS_READ))],
+    db: Annotated[Session, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=90)] = 30,
+) -> list[DailySummaryOut]:
+    rows = list(
+        db.execute(
+            select(DailySummary)
+            .where(DailySummary.company_id == current_user.company_id)
+            .order_by(DailySummary.summary_date.desc(), DailySummary.id.desc())
+            .limit(limit)
+        )
+        .scalars()
+        .all()
+    )
+    return [DailySummaryOut.model_validate(r) for r in rows]
+
+
+@router.post(
+    "/daily-summaries/generate",
+    response_model=DailySummaryOut,
+    dependencies=[Depends(require_csrf)],
+)
+def generate_daily_summary_endpoint(
+    payload: DailySummaryGenerateRequest,
+    current_user: Annotated[User, Depends(require_permission(Permission.REPORTS_EXPORT))],
+    db: Annotated[Session, Depends(get_db)],
+) -> DailySummaryOut:
+    summary = generate_and_deliver_daily_summary(
+        db,
+        company_id=current_user.company_id,
+        summary_date=payload.summary_date,
+        send_email=payload.send_email,
+        use_ai=payload.use_ai,
+    )
+    return DailySummaryOut.model_validate(summary)
+
+
+@router.post(
+    "/daily-summaries/{summary_id}/read",
+    response_model=DailySummaryOut,
+    dependencies=[Depends(require_csrf)],
+)
+def mark_summary_read(
+    summary_id: int,
+    current_user: Annotated[User, Depends(require_permission(Permission.REPORTS_READ))],
+    db: Annotated[Session, Depends(get_db)],
+) -> DailySummaryOut:
+    row = db.execute(
+        select(DailySummary).where(
+            DailySummary.id == summary_id,
+            DailySummary.company_id == current_user.company_id,
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Summary not found")
+    row.is_read = True
+    db.commit()
+    db.refresh(row)
+    return DailySummaryOut.model_validate(row)
+
+
+@router.post(
+    "/pipeline/run",
+    response_model=DailyPipelineRunResponse,
+    dependencies=[Depends(require_csrf)],
+)
+def run_daily_pipeline_endpoint(
+    current_user: Annotated[User, Depends(require_permission(Permission.SETTINGS_MANAGE))],
+    db: Annotated[Session, Depends(get_db)],
+) -> DailyPipelineRunResponse:
+    return run_end_to_end_daily_pipeline(
+        db,
+        company_id=current_user.company_id,
+        actor_user_id=current_user.id,
+        actor_role=current_user.role.value,
+    )
+
+
+@router.get("/system-jobs", response_model=list[SystemJobOut])
+def list_system_jobs(
+    current_user: Annotated[User, Depends(require_permission(Permission.REPORTS_READ))],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[SystemJobOut]:
+    rows = list(
+        db.execute(
+            select(SystemJob)
+            .where(SystemJob.company_id == current_user.company_id)
+            .order_by(SystemJob.last_run_at.desc(), SystemJob.id.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return [SystemJobOut.model_validate(r) for r in rows]

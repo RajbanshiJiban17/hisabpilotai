@@ -14,6 +14,7 @@ from services.messaging.orchestrator import (
     enqueue_notifications_from_policy,
     process_company_queue,
 )
+from services.pipeline.daily_pipeline import run_end_to_end_daily_pipeline
 from services.policy.evaluator import evaluate_and_record_company_policies
 from shared.config import get_settings
 from shared.db.models.core import Company
@@ -46,6 +47,10 @@ celery_app.conf.update(
         "daily-policy-evaluation": {
             "task": "apps.worker.celery_app.run_daily_policy_evaluation",
             "schedule": crontab(hour="2", minute="30"),
+        },
+        "daily-end-to-end-pipeline": {
+            "task": "apps.worker.celery_app.run_daily_pipeline_task",
+            "schedule": crontab(hour="2", minute="35"),
         },
         "notification-queue-processor": {
             "task": "apps.worker.celery_app.process_notification_queue",
@@ -160,3 +165,26 @@ def process_notification_queue(
             }
             logger.info("notification_queue_processed", company_id=comp.id, **summary[comp.id])
     return {"companies_processed": len(summary), "results": summary}
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="apps.worker.celery_app.run_daily_pipeline_task"
+)
+def run_daily_pipeline_task(company_id: int | None = None) -> dict[str, object]:
+    """Run full 11-stage daily pipeline (import->validate->reconcile->...->report)."""
+    factory = get_session_factory()
+    results: dict[int, dict[str, object]] = {}
+    with factory() as db:
+        stmt = select(Company).where(Company.status == "active")
+        if company_id is not None:
+            stmt = stmt.where(Company.id == company_id)
+        companies = list(db.execute(stmt).scalars().all())
+        for comp in companies:
+            res = run_end_to_end_daily_pipeline(db, company_id=comp.id)
+            results[comp.id] = {
+                "overall_status": res.overall_status.value,
+                "stages_count": len(res.stages),
+                "summary_id": res.summary_id,
+            }
+            logger.info("daily_pipeline_completed", company_id=comp.id, **results[comp.id])
+    return {"companies_processed": len(results), "results": results}

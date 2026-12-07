@@ -250,6 +250,9 @@ class ApprovalTask(Base, TenantMixin, TimestampMixin):
     comments: Mapped[str | None] = mapped_column(Text, nullable=True)
     deferred_until: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
+    escalated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    escalated_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
 
 
 class ExceptionRecord(Base, TenantMixin, TimestampMixin):
@@ -313,3 +316,23 @@ class ExceptionComment(Base, TenantMixin):
     created_at: Mapped[datetime] = mapped_column(UTCDateTimeType, default=utc_now, nullable=False)
 
     exception: Mapped[ExceptionRecord] = relationship(back_populates="comments")
+
+
+class DailySummary(Base, TenantMixin, TimestampMixin):
+    __tablename__ = "daily_summaries"
+    __table_args__ = (
+        UniqueConstraint("company_id", "summary_date", name="uq_daily_summary_company_date"),
+        Index("ix_daily_summary_company_date", "company_id", "summary_date"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    id: Mapped[int] = mapped_column(PKIdType, primary_key=True, autoincrement=True)
+    summary_date: Mapped[date] = mapped_column(Date, nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(UTCDateTimeType, default=utc_now, nullable=False)
+    metrics_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    narrative_text: Mapped[str] = mapped_column(Text, nullable=False)
+    ai_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    email_sent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    email_recipient_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    provider_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

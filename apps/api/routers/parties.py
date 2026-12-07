@@ -15,6 +15,7 @@ from services.receivables.parties import (
     review_party_merge,
     scan_similar_parties,
     set_do_not_contact,
+    update_contact_suppression,
     upsert_party_contact,
 )
 from shared.db.models.core import User
@@ -37,6 +38,7 @@ from shared.db.models.receivables import (
     PaymentAllocation,
 )
 from shared.db.session import get_db
+from shared.schemas.day6 import ContactSuppressionRequest
 from shared.schemas.receivables import (
     AdjustmentOut,
     DoNotContactOut,
@@ -202,9 +204,7 @@ def list_merge_reviews(
     db: Annotated[Session, Depends(get_db)],
     status_filter: Annotated[MergeReviewStatus | None, Query(alias="status")] = None,
 ) -> list[PartyMergeReviewOut]:
-    stmt = select(PartyMergeReview).where(
-        PartyMergeReview.company_id == current_user.company_id
-    )
+    stmt = select(PartyMergeReview).where(PartyMergeReview.company_id == current_user.company_id)
     if status_filter is not None:
         stmt = stmt.where(PartyMergeReview.status == status_filter)
     stmt = stmt.order_by(PartyMergeReview.id.desc())
@@ -393,9 +393,7 @@ def get_party_detail(
         for adj in inv.adjustments:
             if adj.status == AdjustmentStatus.APPLIED:
                 adj_net += (
-                    adj.amount
-                    if adj.adjustment_type == AdjustmentType.DEBIT_NOTE
-                    else -adj.amount
+                    adj.amount if adj.adjustment_type == AdjustmentType.DEBIT_NOTE else -adj.amount
                 )
         days_overdue, bucket = compute_due_aging(
             due_date=inv.due_date, due_date_missing=inv.due_date_missing, as_of_date=as_of
@@ -609,3 +607,33 @@ def toggle_party_dnc(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return DoNotContactOut.model_validate(dnc)
+
+
+@router.patch(
+    "/{party_id}/contacts/{contact_id}/suppression",
+    response_model=PartyContactOut,
+    dependencies=[Depends(require_csrf)],
+)
+def set_contact_suppression(
+    party_id: int,
+    contact_id: int,
+    payload: ContactSuppressionRequest,
+    current_user: Annotated[User, Depends(require_permission(Permission.CONTACTS_WRITE))],
+    db: Annotated[Session, Depends(get_db)],
+) -> PartyContactOut:
+    try:
+        contact = update_contact_suppression(
+            db,
+            company_id=current_user.company_id,
+            party_id=party_id,
+            contact_id=contact_id,
+            opted_out=payload.opted_out,
+            consent_status=payload.consent_status,
+            reason=payload.reason,
+            review_date=payload.review_date,
+            actor_user_id=current_user.id,
+            actor_role=current_user.role.value,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return PartyContactOut.model_validate(contact)

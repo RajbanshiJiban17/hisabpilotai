@@ -70,7 +70,7 @@
       "invoices": "Sales bills, due dates, overdue ageing, and disputed holds",
       "payments": "Customer receipts, invoice matching, advances, and credit notes",
       "imports": "Upload BUSY Excel/CSV files, preview columns, and check flagged rows",
-      "approvals": "High-value reminder approval inbox (Coming soon)",
+      "approvals": "Approve, edit, reject, or defer high-value and escalated reminders",
       "exceptions": "Review unmatched receipts, similar parties, and contact issues",
       "notifications": "Reminder queue, sandbox inbox, EN/NE templates, and delivery logs",
       "reports": "Party-wise and bill-wise balances reconciled against BUSY",

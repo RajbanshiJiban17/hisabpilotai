@@ -166,8 +166,19 @@ def _pick_contact_for_channel(
             return chosen, chosen.phone_e164
         return None
     if channel == ChannelType.EMAIL:
-        preferred = [c for c in contacts if c.email and c.preferred_channel == ChannelType.EMAIL]
-        fallback = [c for c in contacts if c.email]
+        preferred = [
+            c
+            for c in contacts
+            if c.email
+            and "@" in c.email
+            and "." in c.email.split("@")[-1]
+            and c.preferred_channel == ChannelType.EMAIL
+        ]
+        fallback = [
+            c
+            for c in contacts
+            if c.email and "@" in c.email and "." in c.email.split("@")[-1]
+        ]
         matches = preferred or fallback
         chosen = matches[0] if matches else None
         if chosen is not None and chosen.email:
@@ -371,6 +382,7 @@ def enqueue_notifications_from_policy(
                     notification_id=notif.id,
                     trigger_reason=", ".join(res.reasons),
                     decision=ApprovalDecision.PENDING,
+                    expires_at=now_utc + timedelta(hours=48),
                 )
             )
             approval_count += 1

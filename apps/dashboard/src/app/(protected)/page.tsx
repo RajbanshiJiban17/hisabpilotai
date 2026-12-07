@@ -1,13 +1,16 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import {
   apiFetch,
   type AuthStatus,
+  type DailyPipelineRunRecord,
+  type DailySummaryRecord,
+  type DetailedHealthRecord,
   type ExceptionItemRecord,
   type FreshnessStatusRecord,
   type ImportJobRecord,
@@ -28,9 +31,11 @@ const EXCEPTION_VIEW_ROLES = new Set([
   "supervisor_approver",
 ]);
 
-const UPCOMING_MODULES = new Set<NavKey>(["approvals"]);
+const UPCOMING_MODULES = new Set<NavKey>([]);
 
 export default function OverviewPage() {
+  const qc = useQueryClient();
+  const [opsBanner, setOpsBanner] = useState<string | null>(null);
   const t = useTranslations("overview");
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
@@ -43,6 +48,59 @@ export default function OverviewPage() {
 
   const canReadImports = Boolean(data && IMPORT_VIEW_ROLES.has(data.user.role));
   const canReadExceptions = Boolean(data && EXCEPTION_VIEW_ROLES.has(data.user.role));
+  const canManageOps = Boolean(data && data.user.role === "owner_admin");
+  const canGenerateSummary = Boolean(
+    data && ["owner_admin", "accounts_manager"].includes(data.user.role),
+  );
+
+  const { data: detailedHealth } = useQuery<DetailedHealthRecord>({
+    queryKey: ["health", "detailed"],
+    queryFn: () => apiFetch<DetailedHealthRecord>("/health/detailed"),
+    enabled: Boolean(data),
+  });
+
+  const { data: summaries = [] } = useQuery<DailySummaryRecord[]>({
+    queryKey: ["reports", "daily-summaries"],
+    queryFn: () => apiFetch<DailySummaryRecord[]>("/reports/daily-summaries?limit=5"),
+    enabled: Boolean(data),
+  });
+
+  const runPipelineMut = useMutation({
+    mutationFn: () => apiFetch<DailyPipelineRunRecord>("/reports/pipeline/run", { method: "POST" }),
+    onSuccess: (res) => {
+      setOpsBanner(
+        `Daily pipeline finished (${res.overall_status}): ${res.stages.length} stage(s) recorded.`,
+      );
+      void qc.invalidateQueries({ queryKey: ["reports"] });
+      void qc.invalidateQueries({ queryKey: ["health"] });
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
+      void qc.invalidateQueries({ queryKey: ["approvals"] });
+    },
+  });
+
+  const genSummaryMut = useMutation({
+    mutationFn: () =>
+      apiFetch<DailySummaryRecord>("/reports/daily-summaries/generate", {
+        method: "POST",
+        body: JSON.stringify({ send_email: true, use_ai: true }),
+      }),
+    onSuccess: (res) => {
+      setOpsBanner(
+        `Daily summary generated for ${res.summary_date}${res.email_sent ? ` (${res.email_recipient_count} owner email(s) queued/recorded)` : ""}.`,
+      );
+      void qc.invalidateQueries({ queryKey: ["reports", "daily-summaries"] });
+    },
+  });
+
+  const markReadMut = useMutation({
+    mutationFn: (summaryId: number) =>
+      apiFetch<DailySummaryRecord>(`/reports/daily-summaries/${summaryId}/read`, {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["reports", "daily-summaries"] });
+    },
+  });
 
   const { data: freshness } = useQuery<FreshnessStatusRecord>({
     queryKey: ["imports", "freshness"],
@@ -164,6 +222,130 @@ export default function OverviewPage() {
           </Link>
         </section>
       )}
+
+      {opsBanner && (
+        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+          {opsBanner}
+        </div>
+      )}
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Daily Owner Summary</h2>
+              <p className="text-xs text-muted-foreground">
+                Verified daily brief computed from live invoices, payments, approvals, and reminders.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {canGenerateSummary && (
+                <button
+                  type="button"
+                  onClick={() => genSummaryMut.mutate()}
+                  disabled={genSummaryMut.isPending}
+                  className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                >
+                  {genSummaryMut.isPending ? "Generating..." : "Refresh Summary"}
+                </button>
+              )}
+              {canManageOps && (
+                <button
+                  type="button"
+                  onClick={() => runPipelineMut.mutate()}
+                  disabled={runPipelineMut.isPending}
+                  className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                >
+                  {runPipelineMut.isPending ? "Running Pipeline..." : "Run Daily Pipeline"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {summaries.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No daily summary generated yet. Click &quot;Refresh Summary&quot; or &quot;Run Daily Pipeline&quot;.
+            </p>
+          ) : (
+            <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">
+                  Summary for {summaries[0]?.summary_date}
+                  {!summaries[0]?.is_read && (
+                    <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] text-primary">
+                      Unread
+                    </span>
+                  )}
+                </span>
+                {summaries[0] && !summaries[0].is_read && (
+                  <button
+                    type="button"
+                    onClick={() => markReadMut.mutate(summaries[0]!.id)}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Mark Read
+                  </button>
+                )}
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-xs text-muted-foreground leading-relaxed">
+                {summaries[0]?.narrative_text}
+              </pre>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold">System Health &amp; Stale-Data Monitor</h2>
+              <p className="text-xs text-muted-foreground">
+                Live API, MySQL, Redis, Scheduler, Sync Agent, Messaging Providers, and Disk checks.
+              </p>
+            </div>
+            {detailedHealth && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  detailedHealth.overall_status === "ok"
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : detailedHealth.overall_status === "degraded"
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                }`}
+              >
+                {detailedHealth.overall_status.toUpperCase()}
+              </span>
+            )}
+          </div>
+
+          {detailedHealth?.stale_data_alert && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              Stale-Data Alert: Scheduled BUSY import is missing or overdue; financial reminders are safely paused.
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {(detailedHealth?.components ?? []).map((comp) => (
+              <div
+                key={comp.name}
+                className="flex items-center justify-between rounded border border-border bg-background px-2.5 py-1.5"
+              >
+                <span className="font-medium capitalize">{comp.name.replaceAll("_", " ")}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    comp.status === "ok"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : comp.status === "warning"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                  }`}
+                >
+                  {comp.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <div className="rounded-xl border border-border bg-card p-6">
         <h2 className="text-base font-semibold">{t("roleFeaturesTitle")}</h2>

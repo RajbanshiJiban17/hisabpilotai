@@ -247,3 +247,5 @@ class SystemJob(Base, TenantMixin, TimestampMixin):
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_run_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
     next_run_at: Mapped[datetime | None] = mapped_column(UTCDateTimeType, nullable=True)
+    last_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_result_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

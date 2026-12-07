@@ -26,6 +26,8 @@ export default function PartiesPage() {
   const [language, setLanguage] = useState("en");
   const [noteInput, setNoteInput] = useState("");
   const [mergeReason, setMergeReason] = useState("Verified duplicate customer in BUSY");
+  const [dncReason, setDncReason] = useState("Operator placed Do-Not-Contact hold");
+  const [dncReviewDate, setDncReviewDate] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -133,12 +135,40 @@ export default function PartiesPage() {
         body: JSON.stringify({
           active,
           channel: "all",
-          reason: active ? "Operator placed Do-Not-Contact hold" : "Authorized DNC clearance",
+          reason: active
+            ? dncReason.trim() || "Operator placed Do-Not-Contact hold"
+            : "Authorized DNC clearance",
+          review_date: active && dncReviewDate ? dncReviewDate : null,
         }),
       }),
     onSuccess: () => {
       setErrorMsg(null);
       setFeedback("Do-Not-Contact status updated.");
+      void queryClient.invalidateQueries({ queryKey: ["parties"] });
+    },
+    onError: (err: Error) => setErrorMsg(err.message),
+  });
+
+  const toggleContactSuppressionMutation = useMutation({
+    mutationFn: ({
+      contactId,
+      optedOut,
+    }: {
+      contactId: number;
+      optedOut: boolean;
+    }) =>
+      apiFetch(`/parties/${selectedPartyId}/contacts/${contactId}/suppression`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          opted_out: optedOut,
+          consent_status: optedOut ? "revoked" : "granted",
+          reason: optedOut ? "Customer opt-out recorded" : "Authorized contact re-enabled",
+          review_date: optedOut && dncReviewDate ? dncReviewDate : null,
+        }),
+      }),
+    onSuccess: () => {
+      setErrorMsg(null);
+      setFeedback("Contact suppression status updated.");
       void queryClient.invalidateQueries({ queryKey: ["parties"] });
     },
     onError: (err: Error) => setErrorMsg(err.message),
@@ -335,14 +365,29 @@ export default function PartiesPage() {
               </p>
             </div>
             {canWriteContacts && (
-              <button
-                type="button"
-                onClick={() => toggleDncMutation.mutate(!detail.party.dnc_active)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
-              >
-                <ShieldBan className="h-3.5 w-3.5" />
-                {detail.party.dnc_active ? "Clear DNC Hold" : "Place DNC Hold"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={dncReason}
+                  onChange={(e) => setDncReason(e.target.value)}
+                  placeholder="DNC / opt-out reason"
+                  className="rounded border border-border bg-background px-2.5 py-1 text-xs"
+                />
+                <input
+                  type="date"
+                  value={dncReviewDate}
+                  onChange={(e) => setDncReviewDate(e.target.value)}
+                  title="Review date"
+                  className="rounded border border-border bg-background px-2 py-1 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => toggleDncMutation.mutate(!detail.party.dnc_active)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                >
+                  <ShieldBan className="h-3.5 w-3.5" />
+                  {detail.party.dnc_active ? "Clear DNC Hold" : "Place DNC Hold"}
+                </button>
+              </div>
             )}
           </div>
 
@@ -371,11 +416,29 @@ export default function PartiesPage() {
                         {c.phone_e164 || "No phone"} • {c.email || "No email"}
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="flex items-center gap-3 text-right">
                       <div>
-                        {c.preferred_channel} ({c.preferred_language})
+                        <div>
+                          {c.preferred_channel} ({c.preferred_language})
+                        </div>
+                        <div className="text-muted-foreground">
+                          {c.opted_out ? "Opted Out" : c.consent_status}
+                        </div>
                       </div>
-                      <div className="text-muted-foreground">{c.consent_status}</div>
+                      {canWriteContacts && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleContactSuppressionMutation.mutate({
+                              contactId: c.id,
+                              optedOut: !c.opted_out,
+                            })
+                          }
+                          className="rounded border border-border px-2 py-1 text-[11px] hover:bg-muted"
+                        >
+                          {c.opted_out ? "Re-enable" : "Opt Out"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

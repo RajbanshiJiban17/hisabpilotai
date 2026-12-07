@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from apps.api.middleware.security import RequestIDMiddleware, SecurityHeadersMiddleware
 from apps.api.routers import (
+    approvals,
     audit,
     auth,
     companies,
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(reports.router)
     app.include_router(policies.router)
     app.include_router(notifications.router)
+    app.include_router(approvals.router)
     app.include_router(webhooks.router)
 
     return app

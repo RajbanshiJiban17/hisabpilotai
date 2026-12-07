@@ -13,6 +13,7 @@ from shared.db.models.core import (
 )
 from shared.db.models.notifications import (
     ApprovalTask,
+    DailySummary,
     DeliveryEvent,
     ExceptionComment,
     ExceptionRecord,
@@ -42,6 +43,7 @@ __all__ = [
     "AuditEvent",
     "ColumnMapping",
     "Company",
+    "DailySummary",
     "DeliveryEvent",
     "DoNotContact",
     "ExceptionComment",
