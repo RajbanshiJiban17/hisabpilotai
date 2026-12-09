@@ -34,7 +34,7 @@ import {
   type AuthStatus,
   type ExceptionItemRecord,
 } from "@/lib/api";
-import { getNavItemsForRole, ROLE_LABELS, type NavKey } from "@/lib/rbac";
+import { getNavItemsForRole, NAV_ITEMS, ROLE_LABELS, type NavKey } from "@/lib/rbac";
 import { HisabMark } from "./HisabMark";
 import { ModeBanner } from "./ModeBanner";
 import { useTheme } from "./ThemeProvider";
@@ -168,6 +168,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const { user } = data;
   const activeNav = navItems.find((i) => i.href === pathname);
+  const routeRule = NAV_ITEMS.find((i) => i.href === pathname);
+  const routeAllowed = !routeRule || routeRule.roles.includes(user.role);
 
   const handleLogout = async () => {
     try {
@@ -361,7 +363,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1380px] flex-1 p-4 md:p-7">{children}</main>
+        <main className="mx-auto w-full max-w-[1380px] flex-1 p-4 md:p-7">
+          {routeAllowed ? (
+            children
+          ) : (
+            <div className="khata-sheet mx-auto max-w-lg border-l-4 border-l-destructive p-6 space-y-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-destructive">
+                Access Restricted
+              </div>
+              <h1 className="text-lg font-bold tracking-tight text-foreground">
+                Role permission required
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Signed in as <strong className="text-foreground">{ROLE_LABELS[user.role]}</strong>.
+                This section is restricted for your role.
+              </p>
+              <Link href="/" className="khata-btn-primary inline-flex">
+                Back to Overview
+              </Link>
+            </div>
+          )}
+        </main>
       </div>
 
       {quickOpen && (

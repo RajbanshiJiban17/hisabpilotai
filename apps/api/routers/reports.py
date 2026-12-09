@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,12 @@ from services.pipeline.daily_pipeline import run_end_to_end_daily_pipeline
 from services.reporting.daily_summary import generate_and_deliver_daily_summary
 from services.reporting.owner_dashboard import build_owner_dashboard
 from services.reporting.reconciliation_report import build_reconciliation_report
+from services.reporting.reports_hub import (
+    build_report_data,
+    render_report_csv,
+    render_report_pdf,
+    render_report_xlsx,
+)
 from shared.db.models.core import SystemJob, User
 from shared.db.models.notifications import DailySummary
 from shared.db.session import get_db
@@ -24,6 +30,7 @@ from shared.schemas.day6 import (
     SystemJobOut,
 )
 from shared.schemas.day7 import OwnerDashboardResponse
+from shared.schemas.day8 import ReportDataOut, ReportExportFormat, ReportTypeLiteral
 from shared.schemas.receivables import (
     CompanyReconciliationTotalsOut,
     InvoiceReconciliationRowOut,
@@ -219,3 +226,61 @@ def list_system_jobs(
         .all()
     )
     return [SystemJobOut.model_validate(r) for r in rows]
+
+
+@router.get("/{report_type}", response_model=ReportDataOut)
+def get_structured_report(
+    report_type: ReportTypeLiteral,
+    current_user: Annotated[User, Depends(require_permission(Permission.REPORTS_READ))],
+    db: Annotated[Session, Depends(get_db)],
+    as_of_date: date | None = None,
+    limit: Annotated[int, Query(ge=1, le=2000)] = 500,
+) -> ReportDataOut:
+    """Return structured JSON rows & summary totals for all 8 PDF §11.4 operational reports."""
+    return build_report_data(
+        db,
+        company_id=current_user.company_id,
+        report_type=report_type,
+        as_of_date=as_of_date,
+        limit=limit,
+    )
+
+
+@router.get("/{report_type}/export")
+def export_report_file(
+    report_type: ReportTypeLiteral,
+    current_user: Annotated[User, Depends(require_permission(Permission.REPORTS_EXPORT))],
+    db: Annotated[Session, Depends(get_db)],
+    export_format: Annotated[ReportExportFormat, Query(alias="format")] = "csv",
+    as_of_date: date | None = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 2000,
+) -> Response:
+    """Export any PDF §11.4 report to formula-safe CSV, XLSX, or Devanagari-safe PDF."""
+    report = build_report_data(
+        db,
+        company_id=current_user.company_id,
+        report_type=report_type,
+        as_of_date=as_of_date,
+        limit=limit,
+    )
+    stamp = report.as_of_date.isoformat()
+    if export_format == "xlsx":
+        payload = render_report_xlsx(report)
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ext = "xlsx"
+    elif export_format == "pdf":
+        payload = render_report_pdf(db, company_id=current_user.company_id, report=report)
+        media = "application/pdf"
+        ext = "pdf"
+    else:
+        payload = render_report_csv(report)
+        media = "text/csv; charset=utf-8"
+        ext = "csv"
+
+    return Response(
+        content=payload,
+        media_type=media,
+        headers={
+            "Content-Disposition": f'attachment; filename="hisabpilot_{report_type}_{stamp}.{ext}"'
+        },
+    )

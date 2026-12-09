@@ -856,6 +856,124 @@ export interface PagedPartiesRecord {
   total_pages: number;
 }
 
+export type ReportTypeKey =
+  | "outstanding"
+  | "due_overdue"
+  | "reminder_activity"
+  | "delivery_failure"
+  | "reconciliation"
+  | "import_sync_health"
+  | "approval_exception"
+  | "audit";
+
+export type ReportExportFormat = "csv" | "xlsx" | "pdf";
+
+export interface ReportColumnRecord {
+  key: string;
+  label: string;
+  align: "left" | "right";
+}
+
+export interface ReportDataRecord {
+  report_type: ReportTypeKey;
+  title: string;
+  subtitle: string;
+  as_of_date: string;
+  generated_at: string;
+  columns: ReportColumnRecord[];
+  rows: Array<Record<string, unknown>>;
+  totals: Record<string, unknown>;
+}
+
+export interface GlobalDncItemRecord {
+  id: number;
+  party_id: number;
+  busy_party_code: string;
+  party_name: string;
+  contact_id: number | null;
+  channel: string;
+  reason: string;
+  review_date: string | null;
+  active: boolean;
+  created_at: string;
+  re_enabled_at: string | null;
+}
+
+export interface GlobalContactOptOutItemRecord {
+  contact_id: number;
+  party_id: number;
+  busy_party_code: string;
+  party_name: string;
+  contact_name: string | null;
+  phone_e164: string | null;
+  email: string | null;
+  consent_status: string;
+  opted_out: boolean;
+}
+
+export interface GlobalDncOverviewRecord {
+  dnc_holds: GlobalDncItemRecord[];
+  opted_out_contacts: GlobalContactOptOutItemRecord[];
+}
+
+export interface CompanyRecord {
+  id: number;
+  name: string;
+  slug: string;
+  timezone: string;
+  currency: string;
+  weekly_off_day: string;
+  status: string;
+}
+
+export interface SystemSettingRecord {
+  company_id: number;
+  data_mode: DataMode;
+  send_mode: SendMode;
+  go_live_approved: boolean;
+  go_live_checklist_json: Record<string, unknown>;
+  go_live_approved_by: number | null;
+  go_live_approved_at: string | null;
+  pilot_allowlist_json: string[];
+}
+
+export interface BackupFileRecord {
+  filename: string;
+  size_bytes: number;
+  modified_at: string;
+}
+
+export interface GoLiveChecklistItemRecord {
+  key: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+  required: boolean;
+}
+
+export interface SystemJobRecord {
+  id: number;
+  job_type: string;
+  run_status: string;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  last_duration_ms: number | null;
+  last_error: string | null;
+}
+
+export interface AdminOverviewRecord {
+  company: CompanyRecord;
+  settings: SystemSettingRecord;
+  masked_providers: ProviderConfigRecord[];
+  sync_agent_key_id: string | null;
+  sync_agent_secret_masked: string | null;
+  ai_provider_configured: boolean;
+  backup_dir: string;
+  backups: BackupFileRecord[];
+  recent_jobs: SystemJobRecord[];
+  checklist: GoLiveChecklistItemRecord[];
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const parts = document.cookie.split("; ");

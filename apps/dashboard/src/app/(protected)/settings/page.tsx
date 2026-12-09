@@ -15,6 +15,7 @@ import {
   type PolicyRecord,
   type PolicySimulationDecision,
   type PolicySimulationResponse,
+  type SystemSettingRecord,
 } from "@/lib/api";
 import {
   formatAgingBucket,
@@ -62,6 +63,7 @@ export default function SettingsPage() {
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [newAllowContact, setNewAllowContact] = useState("");
 
   const { data: auth } = useQuery<AuthStatus>({
     queryKey: ["auth", "me"],
@@ -96,6 +98,27 @@ export default function SettingsPage() {
     enabled: policies.length >= 2 && diffFrom !== diffTo,
   });
 
+  const { data: companySettings } = useQuery<SystemSettingRecord, ApiError>({
+    queryKey: ["companies", "current", "settings"],
+    queryFn: () => apiFetch<SystemSettingRecord>("/companies/current/settings"),
+  });
+
+  const updateAllowlistMutation = useMutation({
+    mutationFn: (nextList: string[]) =>
+      apiFetch<SystemSettingRecord>("/companies/current/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ pilot_allowlist_json: nextList }),
+      }),
+    onSuccess: () => {
+      setErrorMsg(null);
+      setNewAllowContact("");
+      setFeedback("Updated test-contact allowlist.");
+      void queryClient.invalidateQueries({ queryKey: ["companies", "current", "settings"] });
+      void queryClient.invalidateQueries({ queryKey: ["companies", "current", "admin-overview"] });
+    },
+    onError: (err: Error) => setErrorMsg(err.message),
+  });
+
   const activePolicy = policies.find((p) => p.is_active) ?? policies[0];
 
   useEffect(() => {
@@ -126,6 +149,23 @@ export default function SettingsPage() {
 
   const createVersionMutation = useMutation({
     mutationFn: () => {
+      const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (
+        !hhmm.test(quietStart) ||
+        !hhmm.test(quietEnd) ||
+        !hhmm.test(sendStart) ||
+        !hhmm.test(sendEnd)
+      ) {
+        throw new Error("Quiet hours and daytime window must use HH:MM (24-hour) format.");
+      }
+      const minVal = Number.parseFloat(minOut);
+      const autoVal = Number.parseFloat(autoMax);
+      if (Number.isNaN(minVal) || minVal < 0 || Number.isNaN(autoVal) || autoVal < minVal) {
+        throw new Error("Approval cap must be a valid amount >= minimum outstanding NPR.");
+      }
+      if (cooldownDays < 0 || max30d < 1) {
+        throw new Error("Cooldown days must be >= 0 and max reminders/30d must be >= 1.");
+      }
       const offDays = weeklyOff
         .split(",")
         .map((s) => s.trim().toUpperCase())
@@ -137,6 +177,9 @@ export default function SettingsPage() {
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
+      if (buckets.length === 0) {
+        throw new Error("Specify at least one overdue ageing bucket (e.g. 1-7,8-15,16-30).");
+      }
       return apiFetch<PolicyRecord>("/policies", {
         method: "POST",
         body: JSON.stringify({
@@ -706,6 +749,73 @@ export default function SettingsPage() {
                 )}
               </div>
             )}
+
+            <div className="space-y-2.5 pt-3 border-t border-border text-xs">
+              <div>
+                <h3 className="font-semibold text-sm">Test-Contact Allowlist (Pilot Safety)</h3>
+                <p className="text-muted-foreground">
+                  Restrict pilot/sandbox outbound testing to vetted internal phone numbers or emails.
+                </p>
+              </div>
+              {canManagePolicy && (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    aria-label="Allowlist contact"
+                    value={newAllowContact}
+                    onChange={(e) => setNewAllowContact(e.target.value)}
+                    placeholder="+9779800000000 or qa@company.com"
+                    className="khata-input flex-1 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={!newAllowContact.trim() || updateAllowlistMutation.isPending}
+                    onClick={() => {
+                      const entry = newAllowContact.trim();
+                      const current = companySettings?.pilot_allowlist_json ?? [];
+                      if (!current.includes(entry)) {
+                        updateAllowlistMutation.mutate([...current, entry]);
+                      }
+                    }}
+                    className="khata-btn-primary text-xs"
+                  >
+                    Add Contact
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {(companySettings?.pilot_allowlist_json ?? []).length === 0 ? (
+                  <span className="text-muted-foreground">
+                    No pilot allowlist contacts configured yet.
+                  </span>
+                ) : (
+                  (companySettings?.pilot_allowlist_json ?? []).map((item) => (
+                    <span
+                      key={item}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-2.5 py-1 font-mono text-[11px]"
+                    >
+                      <span>{item}</span>
+                      {canManagePolicy && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item}`}
+                          onClick={() =>
+                            updateAllowlistMutation.mutate(
+                              (companySettings?.pilot_allowlist_json ?? []).filter(
+                                (x) => x !== item,
+                              ),
+                            )
+                          }
+                          className="text-destructive hover:opacity-75"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
           </section>
         </div>
       )}

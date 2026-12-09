@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -8,6 +9,7 @@ import {
   apiFetch,
   type AuthStatus,
   type EnqueueNotificationsResult,
+  type GlobalDncOverviewRecord,
   type MessageTemplateRecord,
   type NotificationDetailRecord,
   type NotificationRecord,
@@ -27,7 +29,7 @@ import {
 } from "@/lib/format";
 import { NoticeBar, PageHeader, StatCell } from "@/components/ui/WorkspacePrimitives";
 
-type TabKey = "queue" | "sandbox" | "templates" | "channels";
+type TabKey = "queue" | "sandbox" | "templates" | "dnc" | "channels";
 
 const TRIGGER_ROLES = new Set(["owner_admin"]);
 const MANAGE_ROLES = new Set(["owner_admin"]);
@@ -80,6 +82,51 @@ export default function NotificationsPage() {
   });
   const canTrigger = Boolean(auth && TRIGGER_ROLES.has(auth.user.role));
   const canManage = Boolean(auth && MANAGE_ROLES.has(auth.user.role));
+  const canWriteContacts = Boolean(
+    auth && ["owner_admin", "accounts_manager"].includes(auth.user.role),
+  );
+
+  const dncQuery = useQuery<GlobalDncOverviewRecord>({
+    queryKey: ["parties", "dnc", "global"],
+    queryFn: () => apiFetch<GlobalDncOverviewRecord>("/parties/dnc?active_only=true"),
+    enabled: activeTab === "dnc",
+  });
+
+  const clearDncMut = useMutation({
+    mutationFn: (partyId: number) =>
+      apiFetch(`/parties/${partyId}/dnc`, {
+        method: "POST",
+        body: JSON.stringify({
+          active: false,
+          channel: "all",
+          reason: "Re-enabled from DNC Manager",
+        }),
+      }),
+    onSuccess: () => {
+      setBannerErr(null);
+      setBannerMsg("Do-Not-Contact hold cleared.");
+      void qc.invalidateQueries({ queryKey: ["parties"] });
+    },
+    onError: (e: Error) => setBannerErr(e instanceof ApiError ? e.message : "Failed to re-enable"),
+  });
+
+  const clearContactOptOutMut = useMutation({
+    mutationFn: ({ partyId, contactId }: { partyId: number; contactId: number }) =>
+      apiFetch(`/parties/${partyId}/contacts/${contactId}/suppression`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          opted_out: false,
+          consent_status: "granted",
+          reason: "Re-enabled from DNC Manager",
+        }),
+      }),
+    onSuccess: () => {
+      setBannerErr(null);
+      setBannerMsg("Contact opt-out cleared.");
+      void qc.invalidateQueries({ queryKey: ["parties"] });
+    },
+    onError: (e: Error) => setBannerErr(e instanceof ApiError ? e.message : "Failed to re-enable"),
+  });
 
   const { data: queueStatus } = useQuery<QueueStatusRecord>({
     queryKey: ["notifications", "queue-status"],
@@ -373,6 +420,7 @@ export default function NotificationsPage() {
             ["queue", "Queue & History"],
             ["sandbox", "Sandbox Inbox"],
             ["templates", "EN / NE Templates & AI Guardrails"],
+            ["dnc", "Do-Not-Contact & Opt-Outs"],
             ["channels", "Channels & AI Settings"],
           ] as [TabKey, string][]
         ).map(([key, label]) => (
@@ -747,6 +795,138 @@ export default function NotificationsPage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {activeTab === "dnc" && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="khata-sheet overflow-x-auto">
+            <div className="border-b border-border px-5 py-3.5">
+              <h2 className="text-sm font-bold tracking-tight">
+                Active Party Do-Not-Contact Holds ({dncQuery.data?.dnc_holds.length ?? 0})
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Parties on DNC never enter the outbound queue. Only authorised managers/owners may re-enable.
+              </p>
+            </div>
+            <table className="khata-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Channel &amp; Reason</th>
+                  <th>Review Date</th>
+                  {canWriteContacts && <th className="text-right">Action</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {(dncQuery.data?.dnc_holds ?? []).length === 0 ? (
+                  <tr>
+                    <td colSpan={canWriteContacts ? 4 : 3} className="py-8 text-center text-xs text-muted-foreground">
+                      No active party-level DNC holds.
+                    </td>
+                  </tr>
+                ) : (
+                  (dncQuery.data?.dnc_holds ?? []).map((h) => (
+                    <tr key={h.id}>
+                      <td>
+                        <Link
+                          href={`/parties?party_id=${h.party_id}`}
+                          className="font-semibold text-foreground hover:text-primary hover:underline"
+                        >
+                          {h.party_name}
+                        </Link>
+                        <div className="font-mono text-[11px] text-muted-foreground">
+                          {h.busy_party_code}
+                        </div>
+                      </td>
+                      <td className="text-xs">
+                        <div className="font-medium uppercase">{h.channel}</div>
+                        <div className="text-muted-foreground">{h.reason}</div>
+                      </td>
+                      <td className="font-mono text-xs">{formatShortDate(h.review_date)}</td>
+                      {canWriteContacts && (
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => clearDncMut.mutate(h.party_id)}
+                            disabled={clearDncMut.isPending}
+                            className="khata-btn-outline py-1 text-[11px]"
+                          >
+                            Re-enable
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </section>
+
+          <section className="khata-sheet overflow-x-auto">
+            <div className="border-b border-border px-5 py-3.5">
+              <h2 className="text-sm font-bold tracking-tight">
+                Opted-Out Contacts ({dncQuery.data?.opted_out_contacts.length ?? 0})
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Individual phone numbers and emails suppressed by customer opt-out or invalid contact flags.
+              </p>
+            </div>
+            <table className="khata-table">
+              <thead>
+                <tr>
+                  <th>Party &amp; Contact</th>
+                  <th>Destination</th>
+                  <th>Consent</th>
+                  {canWriteContacts && <th className="text-right">Action</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {(dncQuery.data?.opted_out_contacts ?? []).length === 0 ? (
+                  <tr>
+                    <td colSpan={canWriteContacts ? 4 : 3} className="py-8 text-center text-xs text-muted-foreground">
+                      No opted-out contacts recorded.
+                    </td>
+                  </tr>
+                ) : (
+                  (dncQuery.data?.opted_out_contacts ?? []).map((c) => (
+                    <tr key={c.contact_id}>
+                      <td>
+                        <Link
+                          href={`/parties?party_id=${c.party_id}`}
+                          className="font-semibold text-foreground hover:text-primary hover:underline"
+                        >
+                          {c.party_name}
+                        </Link>
+                        <div className="text-xs text-muted-foreground">
+                          {c.contact_name || c.busy_party_code}
+                        </div>
+                      </td>
+                      <td className="font-mono text-xs">{c.phone_e164 || c.email || "—"}</td>
+                      <td className="text-xs capitalize">{c.consent_status}</td>
+                      {canWriteContacts && (
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              clearContactOptOutMut.mutate({
+                                partyId: c.party_id,
+                                contactId: c.contact_id,
+                              })
+                            }
+                            disabled={clearContactOptOutMut.isPending}
+                            className="khata-btn-outline py-1 text-[11px]"
+                          >
+                            Re-enable
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </section>
         </div>
       )}
 

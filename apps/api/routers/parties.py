@@ -42,6 +42,11 @@ from shared.db.models.receivables import (
 from shared.db.session import get_db
 from shared.schemas.day6 import ContactSuppressionRequest
 from shared.schemas.day7 import PagedPartiesResponse, PartySortField, SortDirection
+from shared.schemas.day8 import (
+    GlobalContactOptOutItemOut,
+    GlobalDncItemOut,
+    GlobalDncOverviewResponse,
+)
 from shared.schemas.receivables import (
     AdjustmentOut,
     DoNotContactOut,
@@ -465,6 +470,67 @@ def decide_party_merge(
         resolution_reason=review.resolution_reason,
         reviewed_at=review.reviewed_at,
         created_at=review.created_at,
+    )
+
+
+@router.get("/dnc", response_model=GlobalDncOverviewResponse)
+def list_global_dnc_and_optouts(
+    current_user: Annotated[User, Depends(require_permission(Permission.PARTIES_READ))],
+    db: Annotated[Session, Depends(get_db)],
+    active_only: bool = True,
+) -> GlobalDncOverviewResponse:
+    """List company-wide Do-Not-Contact holds and opted-out contacts for DNC management UI."""
+    dnc_stmt = (
+        select(DoNotContact, Party.busy_party_code, Party.display_name)
+        .join(Party, Party.id == DoNotContact.party_id)
+        .where(DoNotContact.company_id == current_user.company_id)
+    )
+    if active_only:
+        dnc_stmt = dnc_stmt.where(DoNotContact.active.is_(True))
+    dnc_rows = db.execute(dnc_stmt.order_by(DoNotContact.id.desc()).limit(250)).all()
+
+    opt_rows = db.execute(
+        select(PartyContact, Party.busy_party_code, Party.display_name)
+        .join(Party, Party.id == PartyContact.party_id)
+        .where(
+            PartyContact.company_id == current_user.company_id,
+            PartyContact.opted_out.is_(True),
+        )
+        .order_by(PartyContact.id.desc())
+        .limit(250)
+    ).all()
+
+    return GlobalDncOverviewResponse(
+        dnc_holds=[
+            GlobalDncItemOut(
+                id=d.id,
+                party_id=d.party_id,
+                busy_party_code=p_code,
+                party_name=p_name,
+                contact_id=d.contact_id,
+                channel=d.channel.value if hasattr(d.channel, "value") else str(d.channel),
+                reason=d.reason,
+                review_date=d.review_date,
+                active=d.active,
+                created_at=d.created_at,
+                re_enabled_at=d.re_enabled_at,
+            )
+            for d, p_code, p_name in dnc_rows
+        ],
+        opted_out_contacts=[
+            GlobalContactOptOutItemOut(
+                contact_id=c.id,
+                party_id=c.party_id,
+                busy_party_code=p_code,
+                party_name=p_name,
+                contact_name=c.contact_name,
+                phone_e164=c.phone_e164,
+                email=c.email,
+                consent_status=c.consent_status.value,
+                opted_out=c.opted_out,
+            )
+            for c, p_code, p_name in opt_rows
+        ],
     )
 
 
