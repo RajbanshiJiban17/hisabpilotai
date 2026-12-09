@@ -141,6 +141,8 @@ class Notification(Base, TenantMixin, TimestampMixin):
             "id",
         ),
         Index("ix_notifications_company_party_status", "company_id", "party_id", "status"),
+        Index("ix_notifications_company_created", "company_id", "created_at"),
+        Index("ix_notifications_company_status_created", "company_id", "status", "created_at"),
         MYSQL_TABLE_ARGS,
     )
 

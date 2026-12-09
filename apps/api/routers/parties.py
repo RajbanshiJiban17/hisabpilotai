@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from apps.api.deps import require_csrf, require_permission
@@ -27,6 +28,7 @@ from shared.db.models.enums import (
     MergeReviewStatus,
     PartyStatus,
 )
+from shared.db.models.notifications import Notification
 from shared.db.models.receivables import (
     Adjustment,
     DoNotContact,
@@ -39,6 +41,7 @@ from shared.db.models.receivables import (
 )
 from shared.db.session import get_db
 from shared.schemas.day6 import ContactSuppressionRequest
+from shared.schemas.day7 import PagedPartiesResponse, PartySortField, SortDirection
 from shared.schemas.receivables import (
     AdjustmentOut,
     DoNotContactOut,
@@ -47,8 +50,10 @@ from shared.schemas.receivables import (
     PartyContactCreateRequest,
     PartyContactOut,
     PartyDetailOut,
+    PartyLedgerTotalsOut,
     PartyMergeDecisionRequest,
     PartyMergeReviewOut,
+    PartyNotificationHistoryOut,
     PartySummaryOut,
     PartyUpdateRequest,
     PaymentAllocationOut,
@@ -196,6 +201,166 @@ def list_parties(
         )
         for p in parties
     ]
+
+
+@router.get("/paged", response_model=PagedPartiesResponse)
+def list_parties_paged(
+    current_user: Annotated[User, Depends(require_permission(Permission.PARTIES_READ))],
+    db: Annotated[Session, Depends(get_db)],
+    q: str | None = None,
+    status_filter: Annotated[PartyStatus | None, Query(alias="status")] = None,
+    include_merged: bool = False,
+    sort_by: PartySortField = "outstanding",
+    sort_dir: SortDirection = "desc",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 25,
+) -> PagedPartiesResponse:
+    cid = current_user.company_id
+    inv_sub = (
+        select(
+            Invoice.party_id.label("p_id"),
+            func.coalesce(func.sum(Invoice.outstanding_amount), ZERO).label("total_out"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            Invoice.status.notin_([InvoiceStatus.PAID, InvoiceStatus.CANCELLED])
+                            & (Invoice.outstanding_amount > ZERO),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("open_cnt"),
+        )
+        .where(Invoice.company_id == cid)
+        .group_by(Invoice.party_id)
+        .subquery()
+    )
+
+    conds: list[Any] = [Party.company_id == cid]
+    if not include_merged:
+        conds.append(Party.merged_into_party_id.is_(None))
+    if status_filter is not None:
+        conds.append(Party.status == status_filter)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        conds.append(
+            or_(
+                Party.display_name.ilike(like),
+                Party.busy_party_code.ilike(like),
+                Party.normalized_name.ilike(like),
+            )
+        )
+
+    total = int(
+        db.execute(select(func.count(Party.id)).where(*conds)).scalar_one() or 0
+    )
+    total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+    offset = (page - 1) * page_size
+
+    out_expr = func.coalesce(inv_sub.c.total_out, ZERO)
+    open_expr = func.coalesce(inv_sub.c.open_cnt, 0)
+    sort_col_map: dict[PartySortField, Any] = {
+        "outstanding": out_expr,
+        "name": Party.display_name,
+        "code": Party.busy_party_code,
+        "open_invoices": open_expr,
+    }
+    sort_col = sort_col_map[sort_by]
+    order_primary = sort_col.asc() if sort_dir == "asc" else sort_col.desc()
+
+    rows = db.execute(
+        select(Party, out_expr.label("total_out"), open_expr.label("open_cnt"))
+        .outerjoin(inv_sub, inv_sub.c.p_id == Party.id)
+        .where(*conds)
+        .order_by(order_primary, Party.id.asc())
+        .offset(offset)
+        .limit(page_size)
+    ).all()
+
+    if not rows:
+        return PagedPartiesResponse(
+            items=[], total=total, page=page, page_size=page_size, total_pages=total_pages
+        )
+
+    party_ids = [r[0].id for r in rows]
+    contacts_map: dict[int, list[PartyContact]] = {pid: [] for pid in party_ids}
+    for c in (
+        db.execute(
+            select(PartyContact).where(
+                PartyContact.company_id == cid, PartyContact.party_id.in_(party_ids)
+            )
+        )
+        .scalars()
+        .all()
+    ):
+        contacts_map[c.party_id].append(c)
+
+    unapplied_map: dict[int, Decimal] = {pid: ZERO for pid in party_ids}
+    for pid, u_amt in db.execute(
+        select(
+            Payment.party_id,
+            func.coalesce(func.sum(Payment.unallocated_amount), ZERO),
+        )
+        .where(Payment.company_id == cid, Payment.party_id.in_(party_ids))
+        .group_by(Payment.party_id)
+    ).all():
+        if pid is not None:
+            unapplied_map[pid] = Decimal(str(u_amt or 0)).quantize(Decimal("0.01"))
+
+    dnc_parties = set(
+        db.execute(
+            select(DoNotContact.party_id).where(
+                DoNotContact.company_id == cid,
+                DoNotContact.party_id.in_(party_ids),
+                DoNotContact.active.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    items: list[PartySummaryOut] = []
+    for party, out_amt, open_cnt in rows:
+        p_contacts = contacts_map[party.id]
+        fallback_contact = p_contacts[0] if p_contacts else None
+        primary = next((c for c in p_contacts if c.is_primary), fallback_contact)
+        items.append(
+            PartySummaryOut(
+                id=party.id,
+                company_id=party.company_id,
+                busy_party_code=party.busy_party_code,
+                display_name=party.display_name,
+                normalized_name=party.normalized_name,
+                segment=party.segment,
+                credit_limit=party.credit_limit,
+                currency=party.currency,
+                is_sensitive=party.is_sensitive,
+                account_notes=party.account_notes,
+                merged_into_party_id=party.merged_into_party_id,
+                status=party.status,
+                primary_phone=primary.phone_e164 if primary else None,
+                primary_email=primary.email if primary else None,
+                preferred_channel=primary.preferred_channel if primary else None,
+                preferred_language=primary.preferred_language if primary else None,
+                opted_out=any(c.opted_out for c in p_contacts),
+                dnc_active=party.id in dnc_parties,
+                open_invoice_count=int(open_cnt or 0),
+                total_outstanding=Decimal(str(out_amt or 0)).quantize(Decimal("0.01")),
+                unapplied_credit=unapplied_map[party.id],
+                created_at=party.created_at,
+            )
+        )
+
+    return PagedPartiesResponse(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
 
 
 @router.get("/merge-reviews", response_model=list[PartyMergeReviewOut])
@@ -486,6 +651,41 @@ def get_party_detail(
         for adj in adjustments
     ]
 
+    notif_rows = list(
+        db.execute(
+            select(Notification)
+            .where(
+                Notification.company_id == current_user.company_id,
+                Notification.party_id == party.id,
+            )
+            .order_by(Notification.created_at.desc(), Notification.id.desc())
+            .limit(30)
+        )
+        .scalars()
+        .all()
+    )
+
+    gross_billed = sum((inv.invoice_amount for inv in invoices), start=ZERO)
+    total_allocated = sum((inv.allocated_amount for inv in inv_out), start=ZERO)
+    linked_credits = sum(
+        (
+            adj.amount
+            for adj in adjustments
+            if adj.status == AdjustmentStatus.APPLIED
+            and adj.adjustment_type == AdjustmentType.CREDIT_NOTE
+        ),
+        start=ZERO,
+    )
+    linked_debits = sum(
+        (
+            adj.amount
+            for adj in adjustments
+            if adj.status == AdjustmentStatus.APPLIED
+            and adj.adjustment_type == AdjustmentType.DEBIT_NOTE
+        ),
+        start=ZERO,
+    )
+
     return PartyDetailOut(
         party=summary,
         contacts=[PartyContactOut.model_validate(c) for c in contacts],
@@ -493,6 +693,15 @@ def get_party_detail(
         invoices=inv_out,
         payments=pay_out,
         adjustments=adj_out,
+        notifications=[PartyNotificationHistoryOut.model_validate(n) for n in notif_rows],
+        ledger_totals=PartyLedgerTotalsOut(
+            gross_billed=gross_billed,
+            total_allocated=total_allocated,
+            linked_credits=linked_credits,
+            linked_debits=linked_debits,
+            total_outstanding=summary.total_outstanding,
+            unapplied_credit=summary.unapplied_credit,
+        ),
     )
 
 

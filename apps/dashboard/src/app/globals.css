@@ -9,14 +9,14 @@
   --card-foreground: 165 14% 12%;
   --primary: 168 72% 21%;
   --primary-foreground: 40 45% 98%;
-  --accent-warm: 18 64% 46%;
+  --accent-warm: 18 68% 36%;
   --rail: 163 23% 10%;
   --rail-foreground: 40 30% 92%;
   --surface-subtle: 38 25% 91%;
   --muted: 38 22% 90%;
-  --muted-foreground: 160 8% 42%;
+  --muted-foreground: 160 12% 34%;
   --border: 36 22% 85%;
-  --destructive: 0 70% 48%;
+  --destructive: 0 74% 39%;
 }
 
 .dark {
@@ -31,7 +31,7 @@
   --rail-foreground: 40 18% 90%;
   --surface-subtle: 156 10% 13%;
   --muted: 158 9% 16%;
-  --muted-foreground: 40 10% 62%;
+  --muted-foreground: 40 12% 72%;
   --border: 156 10% 19%;
   --destructive: 0 65% 52%;
 }

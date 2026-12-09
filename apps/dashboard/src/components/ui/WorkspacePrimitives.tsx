@@ -1,5 +1,5 @@
 import React from "react";
-import { X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 
 interface PageHeaderProps {
   eyebrow?: string;
@@ -29,7 +29,7 @@ export type PillTone = "neutral" | "success" | "warning" | "danger" | "primary";
 
 const TONE_MAP: Record<PillTone, { wrap: string; dot: string }> = {
   neutral: {
-    wrap: "border-border bg-surface-subtle text-muted-foreground",
+    wrap: "border-border bg-surface-subtle text-foreground/85",
     dot: "bg-muted-foreground",
   },
   primary: {
@@ -37,11 +37,11 @@ const TONE_MAP: Record<PillTone, { wrap: string; dot: string }> = {
     dot: "bg-primary",
   },
   success: {
-    wrap: "border-emerald-600/25 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300",
+    wrap: "border-emerald-600/25 bg-emerald-600/10 text-emerald-800 dark:text-emerald-300",
     dot: "bg-emerald-500",
   },
   warning: {
-    wrap: "border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    wrap: "border-amber-600/30 bg-amber-500/10 text-amber-900 dark:text-amber-300",
     dot: "bg-amber-500",
   },
   danger: {
@@ -83,8 +83,8 @@ export function NoticeBar({
     tone === "danger"
       ? "border-destructive/40 border-l-4 border-l-destructive bg-destructive/10 text-destructive"
       : tone === "warning"
-        ? "border-amber-600/40 border-l-4 border-l-amber-600 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-        : "border-emerald-600/40 border-l-4 border-l-emerald-600 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200";
+        ? "border-amber-600/40 border-l-4 border-l-amber-600 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+        : "border-emerald-600/40 border-l-4 border-l-emerald-600 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200";
   return (
     <div
       className={`flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-xs font-medium ${styles}`}
@@ -94,7 +94,7 @@ export function NoticeBar({
         <button
           type="button"
           onClick={onDismiss}
-          className="rounded p-0.5 opacity-70 transition-opacity hover:opacity-100"
+          className="rounded p-0.5 opacity-75 transition-opacity hover:opacity-100"
           aria-label="Dismiss notification"
         >
           <X className="h-3.5 w-3.5" />
@@ -125,6 +125,154 @@ export function EmptyState({
       <div className="text-xs font-semibold text-foreground">{title}</div>
       {description && <p className="max-w-sm text-[11px] text-muted-foreground">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+export function ErrorState({
+  title = "Unable to load data",
+  message,
+  onRetry,
+}: {
+  title?: string;
+  message: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="khata-sheet flex flex-col items-center justify-center gap-3 border-l-4 border-l-destructive p-8 text-center"
+    >
+      <AlertTriangle className="h-6 w-6 text-destructive" />
+      <div className="space-y-1">
+        <div className="text-sm font-bold text-foreground">{title}</div>
+        <p className="text-xs text-muted-foreground">{message}</p>
+      </div>
+      {onRetry && (
+        <button type="button" onClick={onRetry} className="khata-btn-outline">
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`animate-pulse rounded bg-surface-subtle ${className}`}
+    />
+  );
+}
+
+export function DashboardSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
+      <div className="khata-strip grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-2 p-5">
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-7 w-36" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="khata-sheet p-5 lg:col-span-7 space-y-4">
+          <Skeleton className="h-4 w-48" />
+          <Skeleton className="h-56 w-full" />
+        </div>
+        <div className="khata-sheet p-5 lg:col-span-5 space-y-3">
+          <Skeleton className="h-4 w-40" />
+          {[0, 1, 2, 3, 4].map((r) => (
+            <Skeleton key={r} className="h-9 w-full" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function TableSkeleton({ rows = 6, cols = 6 }: { rows?: number; cols?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, rIdx) => (
+        <tr key={rIdx} aria-hidden="true">
+          {Array.from({ length: cols }).map((__, cIdx) => (
+            <td key={cIdx} className="px-4 py-3">
+              <Skeleton className="h-4 w-full max-w-[140px]" />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+export function DataTablePagination({
+  page,
+  totalPages,
+  total,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+}: {
+  page: number;
+  totalPages: number;
+  total: number;
+  pageSize: number;
+  onPageChange: (nextPage: number) => void;
+  onPageSizeChange?: (nextSize: number) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-subtle/35 px-4 py-2.5 text-xs">
+      <div className="text-muted-foreground">
+        Showing page{" "}
+        <span className="ledger-nums font-mono font-semibold text-foreground">{page}</span> of{" "}
+        <span className="ledger-nums font-mono font-semibold text-foreground">{totalPages}</span>{" "}
+        (<span className="ledger-nums font-mono">{total.toLocaleString("en-IN")}</span> total records)
+      </div>
+      <div className="flex items-center gap-2">
+        {onPageSizeChange && (
+          <label className="flex items-center gap-1.5 text-muted-foreground">
+            <span>Rows</span>
+            <select
+              aria-label="Rows per page"
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="khata-input py-1 text-xs"
+            >
+              {[15, 25, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          className="khata-btn-outline px-2.5 py-1"
+          aria-label="Previous page"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          Prev
+        </button>
+        <button
+          type="button"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+          className="khata-btn-outline px-2.5 py-1"
+          aria-label="Next page"
+        >
+          Next
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
   );
 }

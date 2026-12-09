@@ -39,6 +39,7 @@ import { HisabMark } from "./HisabMark";
 import { ModeBanner } from "./ModeBanner";
 import { useTheme } from "./ThemeProvider";
 import { useAppLocale } from "./LocaleProvider";
+import { DashboardSkeleton } from "./ui/WorkspacePrimitives";
 
 const ICON_MAP: Record<NavKey, React.ComponentType<{ className?: string }>> = {
   overview: LayoutDashboard,
@@ -142,8 +143,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isLoading || !data?.authenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        {tCommon("loading")}
+      <div className="flex min-h-screen bg-background text-foreground">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-white/10 bg-rail text-rail-foreground md:flex">
+          <div className="border-b border-white/10 px-4 py-4">
+            <div className="flex items-center gap-2.5">
+              <HisabMark className="h-8 w-8 shrink-0" />
+              <div className="text-sm font-bold tracking-tight">{tApp("name")}</div>
+            </div>
+          </div>
+          <div className="px-4 pt-4 text-xs text-white/75">{tCommon("loading")}</div>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="h-9 border-b border-border bg-surface-subtle" aria-hidden="true" />
+          <header className="flex h-13 items-center justify-between border-b border-border bg-card/90 px-4 py-2 md:px-6">
+            <span className="text-xs font-semibold text-muted-foreground">{tApp("name")}</span>
+          </header>
+          <main className="mx-auto w-full max-w-[1380px] flex-1 p-4 md:p-7">
+            <DashboardSkeleton />
+          </main>
+        </div>
       </div>
     );
   }
@@ -175,7 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="truncate text-sm font-bold tracking-tight text-rail-foreground">
               {tApp("name")}
             </div>
-            <div className="truncate text-[11px] text-white/55">{user.company_name}</div>
+            <div className="truncate text-[11px] text-white/75">{user.company_name}</div>
           </div>
         </div>
       </div>
@@ -188,7 +206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           if (items.length === 0) return null;
           return (
             <div key={group.label} className="space-y-1">
-              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">
+              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/70">
                 {group.label}
               </div>
               {items.map((item) => {
@@ -201,7 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className={`group flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors ${
                       active
                         ? "bg-white/12 text-white shadow-sm"
-                        : "text-white/70 hover:bg-white/[0.06] hover:text-white"
+                        : "text-white/80 hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
@@ -214,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
                       {(badgeCountByKey[item.key] ?? 0) > 0 && (
-                        <span className="ledger-nums rounded-full bg-[#C25934] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+                        <span className="ledger-nums rounded-full bg-[#A84321] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
                           {badgeCountByKey[item.key]}
                         </span>
                       )}
@@ -235,7 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="min-w-0">
             <div className="truncate font-semibold text-rail-foreground">{user.full_name}</div>
-            <div className="truncate text-[11px] text-white/55">{ROLE_LABELS[user.role]}</div>
+            <div className="truncate text-[11px] text-white/75">{ROLE_LABELS[user.role]}</div>
           </div>
         </div>
       </div>

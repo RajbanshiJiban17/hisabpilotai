@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from apps.api.deps import require_csrf, require_permission
 from services.pipeline.daily_pipeline import run_end_to_end_daily_pipeline
 from services.reporting.daily_summary import generate_and_deliver_daily_summary
+from services.reporting.owner_dashboard import build_owner_dashboard
 from services.reporting.reconciliation_report import build_reconciliation_report
 from shared.db.models.core import SystemJob, User
 from shared.db.models.notifications import DailySummary
@@ -22,6 +23,7 @@ from shared.schemas.day6 import (
     DailySummaryOut,
     SystemJobOut,
 )
+from shared.schemas.day7 import OwnerDashboardResponse
 from shared.schemas.receivables import (
     CompanyReconciliationTotalsOut,
     InvoiceReconciliationRowOut,
@@ -31,6 +33,21 @@ from shared.schemas.receivables import (
 from shared.security.rbac import Permission
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
+
+
+@router.get("/owner-dashboard", response_model=OwnerDashboardResponse)
+def get_owner_dashboard(
+    current_user: Annotated[User, Depends(require_permission(Permission.REPORTS_READ))],
+    db: Annotated[Session, Depends(get_db)],
+    upcoming_days: Annotated[int, Query(ge=1, le=90)] = 7,
+    as_of_date: date | None = None,
+) -> OwnerDashboardResponse:
+    return build_owner_dashboard(
+        db,
+        company_id=current_user.company_id,
+        upcoming_days=upcoming_days,
+        as_of_date=as_of_date,
+    )
 
 
 @router.get("/reconciliation", response_model=ReconciliationReportOut)

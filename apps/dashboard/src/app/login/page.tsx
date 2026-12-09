@@ -71,7 +71,7 @@ export default function LoginPage() {
           <HisabMark className="h-9 w-9" />
           <div>
             <div className="text-base font-bold tracking-tight text-white">HisabPilot AI</div>
-            <div className="text-[11px] uppercase tracking-[0.14em] text-white/55">
+            <div className="text-[11px] uppercase tracking-[0.14em] text-white/75">
               Kathmandu • BUSY Receivables Ledger
             </div>
           </div>
@@ -95,25 +95,25 @@ export default function LoginPage() {
 
           {/* Authentic Sample Ledger Card */}
           <div className="rounded-lg border border-white/15 bg-[#192420]/90 p-5 shadow-2xl backdrop-blur-sm">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3 text-[11px] uppercase tracking-[0.08em] text-white/55">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3 text-[11px] uppercase tracking-[0.08em] text-white/75">
               <span>Daily Reconciliation Pipeline</span>
               <span className="font-mono text-emerald-300">11 / 11 STAGES OK</span>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-4 border-b border-white/10 pb-4">
               <div>
-                <div className="text-[11px] text-white/50">Net Receivable</div>
+                <div className="text-[11px] text-white/75">Net Receivable</div>
                 <div className="ledger-nums mt-1 font-mono text-base font-bold text-white">
                   NPR 14,85,200
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-white/50">Dispute / DNC Holds</div>
+                <div className="text-[11px] text-white/75">Dispute / DNC Holds</div>
                 <div className="ledger-nums mt-1 font-mono text-base font-bold text-[#E6A37E]">
                   100% Suppressed
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-white/50">Append-Only Audit</div>
+                <div className="text-[11px] text-white/75">Append-Only Audit</div>
                 <div className="ledger-nums mt-1 font-mono text-base font-bold text-emerald-300">
                   Tamper-Evident
                 </div>
@@ -132,7 +132,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="relative grid grid-cols-3 gap-4 border-t border-white/10 pt-5 text-[11px] text-white/60">
+        <div className="relative grid grid-cols-3 gap-4 border-t border-white/10 pt-5 text-[11px] text-white/75">
           <div>
             <div className="font-semibold text-white/90">Decimal Exact</div>
             <div>NUMERIC(18,2) NPR math</div>
@@ -171,7 +171,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="mx-auto my-auto w-full max-w-sm py-10">
+        <main className="mx-auto my-auto w-full max-w-sm py-10">
           <div className="mb-7 space-y-1.5">
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-warm">
               Workspace Access
@@ -228,7 +228,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:text-foreground"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -253,7 +253,7 @@ export default function LoginPage() {
             Protected with Argon2id sessions, role-scoped permissions, and CSRF tokens. Need demo
             access? Sign in with your workspace operator account.
           </div>
-        </div>
+        </main>
 
         <div className="text-center text-[11px] text-muted-foreground lg:text-left">
           HisabPilot AI • Local-first BUSY Receivables &amp; Audit Desk

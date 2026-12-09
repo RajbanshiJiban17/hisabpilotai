@@ -18,6 +18,8 @@ node_modules/
 apps/dashboard/.next/
 apps/dashboard/out/
 apps/dashboard/tsconfig.tsbuildinfo
+apps/dashboard/test-results/
+apps/dashboard/playwright-report/
 npm-debug.log*
 
 # Environment & Secrets

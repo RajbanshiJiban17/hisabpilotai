@@ -16,14 +16,17 @@ from shared.db.models.enums import (
     ChannelType,
     ConfidenceLevel,
     ConsentStatus,
+    DeliveryEventStatus,
     ExceptionSeverity,
     ExceptionStatus,
     ExceptionType,
     InvoiceStatus,
     LanguageCode,
     MergeReviewStatus,
+    NotificationStatus,
     PartyStatus,
     PaymentStatus,
+    ReminderStage,
 )
 from shared.schemas.common import APIModel, MoneyString
 
@@ -235,6 +238,30 @@ class LinkAdjustmentRequest(APIModel):
     invoice_id: int
 
 
+class PartyNotificationHistoryOut(APIModel):
+    id: int
+    stage: ReminderStage
+    channel: ChannelType
+    language: LanguageCode
+    status: NotificationStatus
+    delivery_status: DeliveryEventStatus | None
+    amount_npr_snapshot: MoneyString | None
+    invoice_refs_json: list[str]
+    content_snapshot: str
+    scheduled_at: datetime
+    sent_at: datetime | None
+    created_at: datetime
+
+
+class PartyLedgerTotalsOut(APIModel):
+    gross_billed: MoneyString
+    total_allocated: MoneyString
+    linked_credits: MoneyString
+    linked_debits: MoneyString
+    total_outstanding: MoneyString
+    unapplied_credit: MoneyString
+
+
 class PartyDetailOut(APIModel):
     party: PartySummaryOut
     contacts: list[PartyContactOut]
@@ -242,6 +269,8 @@ class PartyDetailOut(APIModel):
     invoices: list[InvoiceSummaryOut]
     payments: list[PaymentOut]
     adjustments: list[AdjustmentOut]
+    notifications: list[PartyNotificationHistoryOut] = Field(default_factory=list)
+    ledger_totals: PartyLedgerTotalsOut | None = None
 
 
 class ExceptionCommentOut(APIModel):

@@ -292,6 +292,30 @@ export interface AdjustmentRecord {
   status: string;
 }
 
+export interface PartyNotificationHistoryRecord {
+  id: number;
+  stage: string;
+  channel: string;
+  language: string;
+  status: string;
+  delivery_status: string | null;
+  amount_npr_snapshot: string | null;
+  invoice_refs_json: string[];
+  content_snapshot: string;
+  scheduled_at: string;
+  sent_at: string | null;
+  created_at: string;
+}
+
+export interface PartyLedgerTotalsRecord {
+  gross_billed: string;
+  total_allocated: string;
+  linked_credits: string;
+  linked_debits: string;
+  total_outstanding: string;
+  unapplied_credit: string;
+}
+
 export interface PartyDetailRecord {
   party: PartySummaryRecord;
   contacts: PartyContactRecord[];
@@ -299,6 +323,8 @@ export interface PartyDetailRecord {
   invoices: InvoiceRecord[];
   payments: PaymentRecord[];
   adjustments: AdjustmentRecord[];
+  notifications?: PartyNotificationHistoryRecord[];
+  ledger_totals?: PartyLedgerTotalsRecord | null;
 }
 
 export interface ReconcileRunRecord {
@@ -721,6 +747,113 @@ export interface DetailedHealthRecord {
   stale_data_alert: boolean;
   components: DetailedHealthComponentRecord[];
   recent_jobs: SystemJobRecord[];
+}
+
+export interface OwnerDashboardKpisRecord {
+  as_of_date: string;
+  upcoming_days: number;
+  total_outstanding_npr: string;
+  open_invoices_count: number;
+  due_today_npr: string;
+  due_today_count: number;
+  upcoming_due_npr: string;
+  upcoming_due_count: number;
+  overdue_npr: string;
+  overdue_count: number;
+  due_date_missing_npr: string;
+  due_date_missing_count: number;
+  total_payments_allocated_npr: string;
+  total_unapplied_receipts_npr: string;
+  total_advance_receipts_npr: string;
+  open_exceptions_count: number;
+  pending_approvals_count: number;
+  failed_imports_count: number;
+}
+
+export interface AgingBucketStatRecord {
+  bucket: string;
+  label: string;
+  count: number;
+  amount_npr: string;
+}
+
+export interface TopDebtorPartyRecord {
+  party_id: number;
+  busy_party_code: string;
+  display_name: string;
+  open_invoice_count: number;
+  outstanding_npr: string;
+  overdue_npr: string;
+  dnc_active: boolean;
+}
+
+export interface ReminderFunnelRecord {
+  queued: number;
+  approved: number;
+  awaiting_approval: number;
+  sending: number;
+  sent: number;
+  delivered: number;
+  failed: number;
+  dead_letter: number;
+  blocked: number;
+  cancelled: number;
+}
+
+export interface TrendPointRecord {
+  trend_date: string;
+  collections_npr: string;
+  reminders_sent: number;
+  reminders_delivered: number;
+  outstanding_npr: string | null;
+}
+
+export interface ActivityTimelineItemRecord {
+  id: number;
+  timestamp: string;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+}
+
+export interface SyncHealthOverviewRecord {
+  is_data_stale: boolean;
+  freshness_reason: string;
+  last_successful_import_at: string | null;
+  next_scheduled_sync_at: string | null;
+  last_agent_heartbeat_at: string | null;
+}
+
+export interface OwnerDashboardRecord {
+  kpis: OwnerDashboardKpisRecord;
+  sync_health: SyncHealthOverviewRecord;
+  aging_buckets: AgingBucketStatRecord[];
+  top_debtors: TopDebtorPartyRecord[];
+  reminder_funnel: ReminderFunnelRecord;
+  daily_trends: TrendPointRecord[];
+  activity_timeline: ActivityTimelineItemRecord[];
+}
+
+export interface PagedInvoicesRecord {
+  items: InvoiceRecord[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  summary: {
+    total_outstanding_npr: string;
+    open_count: number;
+    disputed_count: number;
+  };
+}
+
+export interface PagedPartiesRecord {
+  items: PartySummaryRecord[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 function getCookie(name: string): string | null {

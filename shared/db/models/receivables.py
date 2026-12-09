@@ -55,6 +55,7 @@ class Party(Base, TenantMixin, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("company_id", "busy_party_code", name="uq_parties_company_busy_code"),
         Index("ix_parties_company_norm_name", "company_id", "normalized_name"),
+        Index("ix_parties_company_status_code", "company_id", "status", "busy_party_code"),
         MYSQL_TABLE_ARGS,
     )
 
@@ -271,6 +272,9 @@ class Invoice(Base, TenantMixin, TimestampMixin):
         UniqueConstraint("company_id", "busy_voucher_key", name="uq_invoices_company_busy_key"),
         Index("ix_invoices_company_party_status", "company_id", "party_id", "status"),
         Index("ix_invoices_company_due_date", "company_id", "due_date"),
+        Index("ix_invoices_company_status_due", "company_id", "status", "due_date"),
+        Index("ix_invoices_company_outstanding", "company_id", "outstanding_amount", "due_date"),
+        Index("ix_invoices_company_invno", "company_id", "invoice_number"),
         MYSQL_TABLE_ARGS,
     )
 

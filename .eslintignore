@@ -1,0 +1,10 @@
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+**/out/
+.venv/
+**/.venv/
+apps/dashboard/test-results/
+apps/dashboard/playwright-report/

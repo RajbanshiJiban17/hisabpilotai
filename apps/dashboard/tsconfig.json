@@ -26,6 +26,8 @@
     ".next/cache",
     ".next/server",
     ".next/standalone",
-    ".next/static"
+    ".next/static",
+    "test-results",
+    "playwright-report"
   ]
 }
