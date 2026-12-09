@@ -2,12 +2,13 @@
 
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Bar, BarChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { ApiError, apiFetch, type ReconciliationReportRecord } from "@/lib/api";
 import { formatAgingBucket, formatNpr, formatShortDate } from "@/lib/format";
 import {
-  NoticeBar,
+  DashboardSkeleton,
+  ErrorState,
   PageHeader,
   StatCell,
   StatusPill,
@@ -18,7 +19,7 @@ export default function ReportsPage() {
   const [viewMode, setViewMode] = useState<"party" | "invoice">("party");
 
   const qs = asOfDate ? `?as_of_date=${encodeURIComponent(asOfDate)}` : "";
-  const { data, isLoading, error } = useQuery<ReconciliationReportRecord, ApiError>({
+  const { data, isLoading, error, refetch } = useQuery<ReconciliationReportRecord, ApiError>({
     queryKey: ["reports", "reconciliation", asOfDate],
     queryFn: () => apiFetch<ReconciliationReportRecord>(`/reports/reconciliation${qs}`),
   });
@@ -39,7 +40,7 @@ export default function ReportsPage() {
   }, [data]);
 
   if (error) {
-    return <NoticeBar tone="danger">{error.message}</NoticeBar>;
+    return <ErrorState message={error.message} onRetry={() => void refetch()} />;
   }
 
   return (
@@ -68,9 +69,7 @@ export default function ReportsPage() {
       />
 
       {isLoading || !data ? (
-        <div className="khata-sheet p-8 text-center text-xs text-muted-foreground">
-          Loading reconciliation statement...
-        </div>
+        <DashboardSkeleton />
       ) : (
         <>
           <section className="khata-strip grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -94,9 +93,8 @@ export default function ReportsPage() {
             <StatCell
               label="Unapplied & Advance"
               value={formatNpr(data.totals.total_unapplied_receipts)}
-              subtext={`Advances: ${formatNpr(data.totals.total_advance_receipts)} • ${
-                data.totals.reconciliation_balanced ? "Ledger Balanced ✓" : "Check Variance"
-              }`}
+              subtext={`Advances: ${formatNpr(data.totals.total_advance_receipts)} • ${data.totals.reconciliation_balanced ? "Ledger Balanced ✓" : "Check Variance"
+                }`}
               tone={data.totals.reconciliation_balanced ? "warning" : "danger"}
             />
           </section>
@@ -125,6 +123,11 @@ export default function ReportsPage() {
                     data={topPartyChart}
                     margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
                   >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="hsl(var(--border))"
+                    />
                     <XAxis
                       dataKey="name"
                       tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
@@ -175,22 +178,20 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => setViewMode("party")}
-                className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  viewMode === "party"
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${viewMode === "party"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 Customer Summary ({data.party_rows.length})
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("invoice")}
-                className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  viewMode === "invoice"
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${viewMode === "invoice"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 Bill-by-Bill Breakdown ({data.invoice_rows.length})
               </button>

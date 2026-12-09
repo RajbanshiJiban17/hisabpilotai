@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Phone, Search, ShieldBan, UserPlus, Users } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Phone, Search, ShieldBan, UserPlus, Users } from "lucide-react";
 
 import {
   ApiError,
@@ -346,7 +347,9 @@ export default function PartiesPage() {
                       }}
                       onClick={() => setSelectedPartyId(party.id)}
                       className={`cursor-pointer ${
-                        selectedPartyId === party.id ? "bg-primary/5" : ""
+                        selectedPartyId === party.id
+                          ? "bg-primary/[0.07] shadow-[inset_3px_0_0_hsl(var(--primary))]"
+                          : ""
                       }`}
                     >
                       <td className="font-mono text-xs font-medium text-muted-foreground">
@@ -425,10 +428,18 @@ export default function PartiesPage() {
                         {formatNpr(detail.party.credit_limit)}
                       </div>
                     </div>
-                    <StatusPill
-                      label={formatStatus(detail.party.status)}
-                      tone={detail.party.status === "active" ? "success" : "neutral"}
-                    />
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/invoices?aging_bucket=&q=${encodeURIComponent(detail.party.busy_party_code)}`}
+                        className="khata-btn-outline px-2 py-1 text-[11px]"
+                      >
+                        Bills <ArrowUpRight className="h-3 w-3" />
+                      </Link>
+                      <StatusPill
+                        label={formatStatus(detail.party.status)}
+                        tone={detail.party.status === "active" ? "success" : "neutral"}
+                      />
+                    </div>
                   </div>
 
                   <div className="inline-flex flex-wrap rounded-md border border-border bg-surface-subtle p-1">

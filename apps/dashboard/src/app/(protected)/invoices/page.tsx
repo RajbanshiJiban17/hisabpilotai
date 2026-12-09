@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpDown, Download, Search, ShieldAlert } from "lucide-react";
+import { ArrowUpDown, Download, RotateCcw, Search, ShieldAlert } from "lucide-react";
 
 import {
   ApiError,
@@ -45,8 +46,11 @@ export default function InvoicesPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const param = new URLSearchParams(window.location.search).get("aging_bucket");
+    const sp = new URLSearchParams(window.location.search);
+    const param = sp.get("aging_bucket");
+    const qParam = sp.get("q");
     if (param) setBucketFilter(param);
+    if (qParam) setSearch(qParam);
   }, []);
 
   const { data: auth } = useQuery<AuthStatus>({
@@ -262,6 +266,23 @@ export default function InvoicesPage() {
             className="khata-input w-56 text-xs"
           />
         )}
+        {(search || statusFilter || bucketFilter || disputedOnly || missingDueOnly) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("");
+              setBucketFilter("");
+              setDisputedOnly(false);
+              setMissingDueOnly(false);
+              setPage(1);
+            }}
+            className="khata-btn-outline text-xs"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Clear filters
+          </button>
+        )}
       </div>
 
       {invoicesQuery.error ? (
@@ -341,7 +362,12 @@ export default function InvoicesPage() {
                       </div>
                     </td>
                     <td>
-                      <div className="font-medium">{inv.party_name}</div>
+                      <Link
+                        href={`/parties?party_id=${inv.party_id}`}
+                        className="font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        {inv.party_name}
+                      </Link>
                       <div className="font-mono text-[11px] text-muted-foreground">
                         {inv.party_code}
                       </div>

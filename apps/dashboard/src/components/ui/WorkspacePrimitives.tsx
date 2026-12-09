@@ -281,11 +281,15 @@ export function StatCell({
   label,
   value,
   subtext,
+  icon,
+  interactive = false,
   tone = "default",
 }: {
   label: string;
   value: React.ReactNode;
   subtext?: string;
+  icon?: React.ReactNode;
+  interactive?: boolean;
   tone?: "default" | "primary" | "success" | "warning" | "danger";
 }) {
   const valueClass =
@@ -299,15 +303,37 @@ export function StatCell({
             ? "text-destructive"
             : "text-foreground";
 
+  const accentBar =
+    tone === "primary"
+      ? "border-t-2 border-t-primary"
+      : tone === "success"
+        ? "border-t-2 border-t-emerald-600"
+        : tone === "warning"
+          ? "border-t-2 border-t-amber-500"
+          : tone === "danger"
+            ? "border-t-2 border-t-destructive"
+            : "border-t-2 border-t-transparent";
+
   return (
-    <div className="p-4 md:px-5 md:py-4">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-        {label}
+    <div
+      className={`group relative h-full p-4 md:px-5 md:py-4 transition-colors ${accentBar} ${
+        interactive ? "hover:bg-surface-subtle/60" : ""
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+          {label}
+        </div>
+        {icon && (
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/80 bg-surface-subtle/70 text-muted-foreground transition-colors group-hover:border-primary/30 group-hover:text-primary">
+            {icon}
+          </span>
+        )}
       </div>
       <div className={`ledger-nums mt-1.5 text-xl font-bold tracking-tight ${valueClass}`}>
         {value}
       </div>
-      {subtext && <div className="mt-1 text-[11px] text-muted-foreground">{subtext}</div>}
+      {subtext && <div className="mt-1.5 text-[11px] leading-snug text-muted-foreground">{subtext}</div>}
     </div>
   );
 }

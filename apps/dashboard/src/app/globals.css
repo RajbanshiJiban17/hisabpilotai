@@ -63,13 +63,21 @@
   }
 
   .khata-sheet {
-    @apply rounded-lg border border-border bg-card;
+    @apply rounded-lg border border-border bg-card transition-shadow;
     box-shadow: 0 1px 2px rgba(20, 28, 24, 0.04), 0 4px 12px -4px rgba(20, 28, 24, 0.05);
   }
 
+  .dark .khata-sheet {
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 20px -8px rgba(0, 0, 0, 0.45);
+  }
+
   .khata-strip {
-    @apply grid divide-y divide-border rounded-lg border border-border bg-card md:divide-x md:divide-y-0;
+    @apply grid divide-y divide-border overflow-hidden rounded-lg border border-border bg-card md:divide-x md:divide-y-0;
     box-shadow: 0 1px 2px rgba(20, 28, 24, 0.04), 0 4px 12px -4px rgba(20, 28, 24, 0.05);
+  }
+
+  .dark .khata-strip {
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 20px -8px rgba(0, 0, 0, 0.45);
   }
 
   .khata-table {
@@ -77,19 +85,24 @@
   }
 
   .khata-table thead th {
-    @apply border-b border-border bg-surface-subtle/70 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground;
+    @apply border-b border-border bg-surface-subtle/75 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground;
   }
 
   .khata-table tbody tr {
-    @apply border-b border-border/75 transition-colors last:border-b-0 hover:bg-surface-subtle/50;
+    @apply border-b border-border/75 transition-colors last:border-b-0 hover:bg-surface-subtle/55;
   }
 
   .khata-table tbody td {
     @apply px-4 py-2.5 align-middle;
   }
 
+  .khata-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
   .khata-input {
-    @apply rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15;
+    @apply rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/75 focus:border-primary focus:ring-2 focus:ring-primary/15;
   }
 
   .khata-btn-primary {
