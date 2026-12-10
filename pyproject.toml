@@ -96,6 +96,8 @@ project-includes = ["**/*"]
 project-excludes = [
     "**/node_modules/**",
     "apps/dashboard/.next/**",
+    "apps/dashboard/test-results/**",
+    "apps/dashboard/playwright-report/**",
     "**/.venv/**",
     "**/.pytest_cache/**",
     "**/.mypy_cache/**",

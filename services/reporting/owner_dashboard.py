@@ -360,9 +360,7 @@ def build_owner_dashboard(
     for r in notif_trend_rows:
         if r.n_date:
             d_key = (
-                r.n_date
-                if isinstance(r.n_date, date)
-                else date.fromisoformat(str(r.n_date)[:10])
+                r.n_date if isinstance(r.n_date, date) else date.fromisoformat(str(r.n_date)[:10])
             )
             reminders_by_day[d_key] = (_int(r.sent_cnt), _int(r.deliv_cnt))
 

@@ -145,7 +145,7 @@ def test_day8_all_8_reports_json_csv_xlsx_pdf_devanagari_and_formula_safety(
         company_id=company.id,
         party_id=p_inj.id,
         busy_voucher_key="V-INJ-1",
-        invoice_number="=HYPERLINK(\"http://evil\",\"INV\")",
+        invoice_number='=HYPERLINK("http://evil","INV")',
         invoice_date=today - timedelta(days=10),
         due_date=today,
         invoice_amount=Decimal("5000.00"),

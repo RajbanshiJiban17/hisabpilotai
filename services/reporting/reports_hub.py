@@ -13,6 +13,7 @@ from typing import Any
 
 from fpdf import FPDF
 from openpyxl import Workbook
+from openpyxl.cell.cell import Cell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy import case, func, select
@@ -632,9 +633,9 @@ def render_report_xlsx(report: ReportDataOut) -> bytes:
         for col_idx, col in enumerate(report.columns, start=1):
             raw_val = row_data.get(col.key, "")
             safe_str = escape_spreadsheet_formula(raw_val)
-            cell = ws.cell(row=excel_row, column=col_idx)
-            cell.value = safe_str
-            cell.data_type = "s"
+            cell = ws.cell(row=excel_row, column=col_idx, value=safe_str)
+            if isinstance(cell, Cell):
+                cell.data_type = "s"
             cell.alignment = Alignment(horizontal=col.align)
             col_widths[col_idx - 1] = min(max(col_widths[col_idx - 1], len(safe_str) + 3), 42)
 

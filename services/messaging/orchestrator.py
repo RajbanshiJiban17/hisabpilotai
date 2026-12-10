@@ -175,9 +175,7 @@ def _pick_contact_for_channel(
             and c.preferred_channel == ChannelType.EMAIL
         ]
         fallback = [
-            c
-            for c in contacts
-            if c.email and "@" in c.email and "." in c.email.split("@")[-1]
+            c for c in contacts if c.email and "@" in c.email and "." in c.email.split("@")[-1]
         ]
         matches = preferred or fallback
         chosen = matches[0] if matches else None
@@ -862,8 +860,7 @@ def process_company_queue(
                     company_id=company_id,
                     notification_id=notif.id,
                     details=(
-                        f"Channel {notif.channel.value} delivery failed: "
-                        f"{notif.failure_reason}"
+                        f"Channel {notif.channel.value} delivery failed: {notif.failure_reason}"
                     ),
                 )
 

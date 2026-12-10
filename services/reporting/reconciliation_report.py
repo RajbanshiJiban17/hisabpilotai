@@ -220,9 +220,7 @@ def build_reconciliation_report(
             else inv.outstanding_amount
         ).quantize(TWO_DP, rounding=ROUND_HALF_UP)
 
-        variance = (bd.outstanding_amount - busy_pending).quantize(
-            TWO_DP, rounding=ROUND_HALF_UP
-        )
+        variance = (bd.outstanding_amount - busy_pending).quantize(TWO_DP, rounding=ROUND_HALF_UP)
         days_overdue, bucket = compute_due_aging(
             due_date=inv.due_date,
             due_date_missing=inv.due_date_missing,

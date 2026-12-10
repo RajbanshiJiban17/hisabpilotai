@@ -101,9 +101,7 @@ class PartyMergeReview(Base, TenantMixin, TimestampMixin):
     candidate_party_id: Mapped[int] = mapped_column(
         PKIdType, ForeignKey("parties.id", ondelete="CASCADE"), nullable=False
     )
-    similarity_score: Mapped[Decimal] = mapped_column(
-        Numeric(5, 4, asdecimal=True), nullable=False
-    )
+    similarity_score: Mapped[Decimal] = mapped_column(Numeric(5, 4, asdecimal=True), nullable=False)
     status: Mapped[MergeReviewStatus] = mapped_column(
         Enum(MergeReviewStatus, native_enum=False, length=24),
         nullable=False,

@@ -150,9 +150,7 @@ class PolicyRuleConfig(APIModel):
                 if lo < 1:
                     raise ValueError(f"Invalid ageing bucket open-ended range '{label}'")
             else:
-                raise ValueError(
-                    f"Invalid ageing bucket '{label}'; expected '1-7' or '60+' format"
-                )
+                raise ValueError(f"Invalid ageing bucket '{label}'; expected '1-7' or '60+' format")
         return [v.strip() for v in values]
 
     @model_validator(mode="after")

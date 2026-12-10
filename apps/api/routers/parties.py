@@ -259,9 +259,7 @@ def list_parties_paged(
             )
         )
 
-    total = int(
-        db.execute(select(func.count(Party.id)).where(*conds)).scalar_one() or 0
-    )
+    total = db.execute(select(func.count(Party.id)).where(*conds)).scalar_one() or 0
     total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
     offset = (page - 1) * page_size
 

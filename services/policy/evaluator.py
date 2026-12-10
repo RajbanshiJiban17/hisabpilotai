@@ -214,9 +214,8 @@ def _select_permitted_channel(
 
     # Try preferred channels on consented contacts first
     for c in consented:
-        if (
-            c.preferred_channel in config.channel_priority
-            and _contact_supports(c, c.preferred_channel)
+        if c.preferred_channel in config.channel_priority and _contact_supports(
+            c, c.preferred_channel
         ):
             return c.preferred_channel, c.preferred_language, "Preferred channel verified"
 
@@ -252,9 +251,7 @@ def evaluate_policy_candidate(
         local_date=local_date,
         policy_version=policy_version,
     )
-    default_lang = (
-        ctx.contacts[0].preferred_language if ctx.contacts else config.default_language
-    )
+    default_lang = ctx.contacts[0].preferred_language if ctx.contacts else config.default_language
 
     def _blocked(
         step_no: int,
@@ -880,9 +877,7 @@ def _gather_company_candidates(
                 if not (e.due_date_missing and config.block_missing_due_date)
                 and not (inv_by_id[e.invoice_id].is_disputed and config.block_disputed)
             ]
-            disputed_only = all(
-                inv.is_disputed for inv in p_invs if inv.outstanding_amount > _ZERO
-            )
+            disputed_only = all(inv.is_disputed for inv in p_invs if inv.outstanding_amount > _ZERO)
             missing_due_only = all(e.due_date_missing for e in active_evals)
             evals_for_calc = non_blocked_evals or active_evals
             stages = [e.suggested_stage for e in evals_for_calc if e.suggested_stage is not None]
@@ -929,9 +924,7 @@ def _gather_company_candidates(
                     holidays=holidays,
                     reminders_last_30_days=notif_counts.get(p.id, 0),
                     last_reminder_sent_at_utc=last_sent_map.get(p.id),
-                    existing_idempotency_keys=frozenset(
-                        existing_keys_by_party.get(p.id, set())
-                    ),
+                    existing_idempotency_keys=frozenset(existing_keys_by_party.get(p.id, set())),
                 )
             )
         else:
@@ -1046,9 +1039,7 @@ def evaluate_and_record_company_policies(
     }
 
     for ctx in contexts:
-        res = evaluate_policy_candidate(
-            config=config, policy_version=policy_obj.version, ctx=ctx
-        )
+        res = evaluate_policy_candidate(config=config, policy_version=policy_obj.version, ctx=ctx)
         if res.stage is None:
             # No reminder stage applies (e.g. far-future or missing due date)
             if not ctx.due_date_missing:

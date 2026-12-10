@@ -114,9 +114,7 @@ def _to_invoice_out(inv: Invoice, *, as_of_date: date) -> InvoiceSummaryOut:
     for adj in inv.adjustments:
         if adj.status == AdjustmentStatus.APPLIED:
             adj_net += (
-                adj.amount
-                if adj.adjustment_type == AdjustmentType.DEBIT_NOTE
-                else -adj.amount
+                adj.amount if adj.adjustment_type == AdjustmentType.DEBIT_NOTE else -adj.amount
             )
     days_overdue, bucket = compute_due_aging(
         due_date=inv.due_date, due_date_missing=inv.due_date_missing, as_of_date=as_of_date

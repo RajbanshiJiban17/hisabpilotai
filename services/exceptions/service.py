@@ -50,9 +50,7 @@ def list_exceptions(
     return list(db.execute(stmt).scalars().all())
 
 
-def get_exception_detail(
-    db: Session, *, company_id: int, exception_id: int
-) -> ExceptionRecord:
+def get_exception_detail(db: Session, *, company_id: int, exception_id: int) -> ExceptionRecord:
     return _get_exception(db, company_id=company_id, exception_id=exception_id)
 
 

@@ -47,9 +47,7 @@ def apply_least_privilege_grants(
 
         for host in hosts:
             # Revoke broad DB-level grants if present so table-level append-only rules hold
-            revoke_sql = (
-                f"REVOKE ALL PRIVILEGES ON `{db_name}`.* FROM '{app_user}'@'{host}'"  # nosec B608
-            )
+            revoke_sql = f"REVOKE ALL PRIVILEGES ON `{db_name}`.* FROM '{app_user}'@'{host}'"  # nosec B608
             with contextlib.suppress(OperationalError):
                 conn.execute(text(revoke_sql))
 

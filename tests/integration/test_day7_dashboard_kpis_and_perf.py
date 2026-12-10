@@ -395,9 +395,7 @@ def test_day7_10000_invoices_p95_under_300ms_and_explain_uses_indexes(
     db_session.execute(insert(Party), party_rows)
     db_session.commit()
     party_ids = list(
-        db_session.execute(select(Party.id).where(Party.company_id == company.id))
-        .scalars()
-        .all()
+        db_session.execute(select(Party.id).where(Party.company_id == company.id)).scalars().all()
     )
 
     # Bulk insert 10,500 invoices cleanly

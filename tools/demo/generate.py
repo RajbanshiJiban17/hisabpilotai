@@ -378,9 +378,7 @@ def generate_demo_dataset(
         "party_gross_totals": party_gross_totals,
         "party_pending_totals": party_pending_totals,
     }
-    (out_dir / "ground_truth.json").write_text(
-        json.dumps(ground_truth, indent=2), encoding="utf-8"
-    )
+    (out_dir / "ground_truth.json").write_text(json.dumps(ground_truth, indent=2), encoding="utf-8")
 
     # --- Day 2 re-import dataset ---
     day2_date = base_date + timedelta(days=1)

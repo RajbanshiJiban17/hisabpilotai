@@ -98,9 +98,7 @@ def _base_ctx(**kwargs: Any) -> CandidateContext:
     return CandidateContext(**defaults)
 
 
-POLICY_CASES: list[
-    tuple[str, dict[str, Any], dict[str, Any], PolicyDecisionType, str]
-] = [
+POLICY_CASES: list[tuple[str, dict[str, Any], dict[str, Any], PolicyDecisionType, str]] = [
     # --- Step 1: Fresh sync checks ---
     ("01_baseline_eligible", {}, {}, PolicyDecisionType.ELIGIBLE, "POLICY_ELIGIBLE"),
     ("02_stale_paused", {}, {"is_data_stale": True}, PolicyDecisionType.BLOCKED, "STALE_DATA"),

@@ -23,9 +23,7 @@ def get_active_policy(db: Session, *, company_id: int) -> Policy:
         return policy
 
     latest = db.execute(
-        select(Policy)
-        .where(Policy.company_id == company_id)
-        .order_by(Policy.version.desc())
+        select(Policy).where(Policy.company_id == company_id).order_by(Policy.version.desc())
     ).scalar_one_or_none()
     if latest is not None:
         latest.is_active = True
@@ -59,9 +57,7 @@ def list_policies(db: Session, *, company_id: int) -> list[Policy]:
     get_active_policy(db, company_id=company_id)
     return list(
         db.execute(
-            select(Policy)
-            .where(Policy.company_id == company_id)
-            .order_by(Policy.version.desc())
+            select(Policy).where(Policy.company_id == company_id).order_by(Policy.version.desc())
         )
         .scalars()
         .all()
@@ -87,9 +83,7 @@ def create_policy_version(
     ).scalar_one_or_none()
 
     max_ver = db.execute(
-        select(func.coalesce(func.max(Policy.version), 0)).where(
-            Policy.company_id == company_id
-        )
+        select(func.coalesce(func.max(Policy.version), 0)).where(Policy.company_id == company_id)
     ).scalar_one()
     next_ver = max_ver + 1
     now = datetime.now(UTC)

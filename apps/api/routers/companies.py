@@ -134,9 +134,7 @@ def _list_backups() -> tuple[str, list[BackupFileOut]]:
     backup_dir = Path(os.environ.get("BACKUP_DIR", "./backups"))
     files: list[BackupFileOut] = []
     if backup_dir.is_dir():
-        for entry in sorted(
-            backup_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True
-        ):
+        for entry in sorted(backup_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
             if entry.is_file() and not entry.name.startswith("."):
                 st = entry.stat()
                 files.append(
@@ -183,13 +181,13 @@ def _build_go_live_checklist(
         GoLiveChecklistItemOut(
             key="import_verified",
             label="At least one BUSY dataset imported & validated",
-            passed=int(import_cnt) > 0,
+            passed=import_cnt > 0,
             detail=f"{import_cnt} import job(s) recorded",
         ),
         GoLiveChecklistItemOut(
             key="policy_active",
             label="Active reminder policy configured with quiet hours",
-            passed=int(policy_cnt) > 0,
+            passed=policy_cnt > 0,
             detail=f"{policy_cnt} active policy version(s)",
         ),
         GoLiveChecklistItemOut(
@@ -203,7 +201,7 @@ def _build_go_live_checklist(
         GoLiveChecklistItemOut(
             key="contacts_present",
             label="Customer contacts separated and validated",
-            passed=int(contact_cnt) > 0,
+            passed=contact_cnt > 0,
             detail=f"{contact_cnt} contact record(s)",
         ),
         GoLiveChecklistItemOut(
@@ -297,16 +295,13 @@ def decide_go_live_checklist(
 
     checklist = _build_go_live_checklist(db, company_id=cid, setting=setting)
     missing_required = [
-        c.label
-        for c in checklist
-        if c.required and c.key != "owner_signoff" and not c.passed
+        c.label for c in checklist if c.required and c.key != "owner_signoff" and not c.passed
     ]
     if payload.approve and missing_required:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                "Cannot approve Go-Live while required checks fail: "
-                f"{', '.join(missing_required)}"
+                f"Cannot approve Go-Live while required checks fail: {', '.join(missing_required)}"
             ),
         )
 

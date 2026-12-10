@@ -108,9 +108,10 @@ def compute_due_aging(
 
 def company_today(db: Session, company_id: int) -> date:
     """Return today's local date in the company's configured timezone."""
-    tz_name = db.execute(
-        select(Company.timezone).where(Company.id == company_id)
-    ).scalar_one_or_none() or "Asia/Kathmandu"
+    tz_name = (
+        db.execute(select(Company.timezone).where(Company.id == company_id)).scalar_one_or_none()
+        or "Asia/Kathmandu"
+    )
     return datetime.now(ZoneInfo(tz_name)).date()
 
 

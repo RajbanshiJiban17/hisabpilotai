@@ -165,9 +165,7 @@ def reconcile_company_payments(
     - Advance / deposit receipts -> kept separately (is_advance=True) without guessing an invoice.
     - Unmatched receipts or unlinked credit notes -> raise Exception Centre items for review.
     """
-    parties = (
-        db.execute(select(Party).where(Party.company_id == company_id)).scalars().all()
-    )
+    parties = db.execute(select(Party).where(Party.company_id == company_id)).scalars().all()
     party_map = {p.id: p for p in parties}
 
     invoices = (
@@ -291,9 +289,7 @@ def reconcile_company_payments(
 
                 if alloc_amt > ZERO:
                     conf = (
-                        ConfidenceLevel.EXACT
-                        if pay_party_eff is not None
-                        else ConfidenceLevel.HIGH
+                        ConfidenceLevel.EXACT if pay_party_eff is not None else ConfidenceLevel.HIGH
                     )
                     score = Decimal("100.00") if conf == ConfidenceLevel.EXACT else Decimal("95.00")
                     if pay.party_id is None:
@@ -320,8 +316,7 @@ def reconcile_company_payments(
 
                     if pay.unallocated_amount == ZERO:
                         note = (
-                            f"Fully allocated to {target.invoice_number} "
-                            f"(confidence={conf.value})."
+                            f"Fully allocated to {target.invoice_number} (confidence={conf.value})."
                         )
                         pay.reconciliation_notes = note
                         _resolve_linked_payment_exceptions(
@@ -378,9 +373,7 @@ def reconcile_company_payments(
 
         if len(exact_candidates) > 1:
             inv_list = ", ".join(c.invoice_number for c in exact_candidates[:5])
-            note = (
-                f"Ambiguous reference '{ref_raw}' matched multiple invoices: {inv_list}."
-            )
+            note = f"Ambiguous reference '{ref_raw}' matched multiple invoices: {inv_list}."
             pay.status = PaymentStatus.AMBIGUOUS
             pay.confidence_level = ConfidenceLevel.LOW
             pay.reconciliation_notes = note
@@ -398,9 +391,7 @@ def reconcile_company_payments(
 
         # 2. Advance / unapplied deposit check (kept separately, never guessed onto an invoice)
         if any(kw in ref_upper for kw in _ADVANCE_KEYWORDS):
-            note = (
-                f"Advance / unapplied deposit ({pay.unallocated_amount}); kept separately."
-            )
+            note = f"Advance / unapplied deposit ({pay.unallocated_amount}); kept separately."
             pay.is_advance = True
             pay.status = PaymentStatus.UNMATCHED
             pay.confidence_level = ConfidenceLevel.NONE
@@ -434,11 +425,7 @@ def reconcile_company_payments(
             ]
             if amt_candidates:
                 cand_refs = ", ".join(c.invoice_number for c in amt_candidates[:4])
-                conf = (
-                    ConfidenceLevel.MEDIUM
-                    if len(amt_candidates) == 1
-                    else ConfidenceLevel.LOW
-                )
+                conf = ConfidenceLevel.MEDIUM if len(amt_candidates) == 1 else ConfidenceLevel.LOW
                 note = (
                     f"Heuristic amount match ({conf.value} confidence) against [{cand_refs}]; "
                     "manual confirmation required (no silent auto-allocation)."
@@ -577,11 +564,7 @@ def allocate_payment_manually(
     max_alloc = min(payment.unallocated_amount, invoice.outstanding_amount).quantize(
         TWO_DP, rounding=ROUND_HALF_UP
     )
-    target_amount = (
-        max_alloc
-        if amount is None
-        else amount.quantize(TWO_DP, rounding=ROUND_HALF_UP)
-    )
+    target_amount = max_alloc if amount is None else amount.quantize(TWO_DP, rounding=ROUND_HALF_UP)
     if target_amount <= ZERO:
         raise ValueError("Allocation amount must be positive")
     if target_amount > payment.unallocated_amount:

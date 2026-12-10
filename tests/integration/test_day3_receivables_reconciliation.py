@@ -244,9 +244,7 @@ def test_pdf_section13_ambiguous_overpayment_disputed_and_exception_lifecycle(
     _upload(client, headers, tmp_path / "i.csv", "invoice")
     _upload(client, headers, tmp_path / "r.csv", "receipt")
 
-    payments = {
-        p["busy_receipt_key"]: p for p in client.get("/api/v1/payments").json()
-    }
+    payments = {p["busy_receipt_key"]: p for p in client.get("/api/v1/payments").json()}
 
     # Overpayment capped strictly at 1000.00
     rk_over = payments["RK-OVER"]
