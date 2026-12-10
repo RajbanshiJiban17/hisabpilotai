@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -27,7 +27,14 @@ import {
   formatStage,
   formatStatus,
 } from "@/lib/format";
-import { NoticeBar, PageHeader, StatCell } from "@/components/ui/WorkspacePrimitives";
+import {
+  DataTablePagination,
+  NoticeBar,
+  PageHeader,
+  paginateSlice,
+  StatCell,
+  TableSearchInput,
+} from "@/components/ui/WorkspacePrimitives";
 
 type TabKey = "queue" | "sandbox" | "templates" | "dnc" | "channels";
 
@@ -56,6 +63,13 @@ export default function NotificationsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [channelFilter, setChannelFilter] = useState<string>("");
   const [selectedNotifId, setSelectedNotifId] = useState<number | null>(null);
+  const [queueSearch, setQueueSearch] = useState("");
+  const [queuePage, setQueuePage] = useState(1);
+  const [queuePageSize, setQueuePageSize] = useState(15);
+  const [sandboxSearch, setSandboxSearch] = useState("");
+  const [sandboxPage, setSandboxPage] = useState(1);
+  const [dncPage, setDncPage] = useState(1);
+  const [optOutPage, setOptOutPage] = useState(1);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [bannerErr, setBannerErr] = useState<string | null>(null);
 
@@ -331,7 +345,42 @@ export default function NotificationsPage() {
     },
   });
 
-  const notifications = notifQuery.data ?? [];
+  const notifications = useMemo(() => notifQuery.data ?? [], [notifQuery.data]);
+  const filteredQueue = useMemo(() => {
+    const term = queueSearch.trim().toLowerCase();
+    if (!term) return notifications;
+    return notifications.filter(
+      (n) =>
+        (n.party_name || "").toLowerCase().includes(term) ||
+        n.invoice_refs_json.some((inv) => inv.toLowerCase().includes(term)) ||
+        n.stage.toLowerCase().includes(term),
+    );
+  }, [notifications, queueSearch]);
+  const pagedQueue = useMemo(
+    () => paginateSlice(filteredQueue, queuePage, queuePageSize),
+    [filteredQueue, queuePage, queuePageSize],
+  );
+
+  const filteredSandbox = useMemo(() => {
+    const items = sandboxQuery.data ?? [];
+    const term = sandboxSearch.trim().toLowerCase();
+    if (!term) return items;
+    return items.filter(
+      (item) =>
+        (item.party_name || "").toLowerCase().includes(term) ||
+        item.recipient.toLowerCase().includes(term) ||
+        item.invoice_refs.some((inv) => inv.toLowerCase().includes(term)),
+    );
+  }, [sandboxQuery.data, sandboxSearch]);
+  const pagedSandbox = useMemo(() => paginateSlice(filteredSandbox, sandboxPage, 12), [filteredSandbox, sandboxPage]);
+  const pagedDnc = useMemo(
+    () => paginateSlice(dncQuery.data?.dnc_holds ?? [], dncPage, 10),
+    [dncQuery.data?.dnc_holds, dncPage],
+  );
+  const pagedOptOuts = useMemo(
+    () => paginateSlice(dncQuery.data?.opted_out_contacts ?? [], optOutPage, 10),
+    [dncQuery.data?.opted_out_contacts, optOutPage],
+  );
   const counts = queueStatus?.counts_by_status ?? {};
 
   return (
@@ -354,7 +403,7 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => processMut.mutate()}
-                disabled={processMut.isPending || queueStatus?.queue_paused}
+                disabled={processMut.isPending || !queueStatus || queueStatus.queue_paused}
                 className="khata-btn-primary"
               >
                 {processMut.isPending ? "Processing..." : "Process Queue Now"}
@@ -389,7 +438,13 @@ export default function NotificationsPage() {
                   : "Dry Run"}
             </span>
           }
-          subtext={queueStatus?.queue_paused ? "Queue PAUSED" : "Queue active"}
+          subtext={
+            !queueStatus
+              ? "Checking queue..."
+              : queueStatus.queue_paused
+                ? "Queue PAUSED"
+                : "Queue active"
+          }
           tone={queueStatus?.effective_send_mode === "live" ? "success" : "warning"}
         />
         <StatCell
@@ -443,9 +498,21 @@ export default function NotificationsPage() {
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="space-y-3 lg:col-span-2">
             <div className="flex flex-wrap items-center gap-2">
+              <TableSearchInput
+                value={queueSearch}
+                onChange={(v) => {
+                  setQueueSearch(v);
+                  setQueuePage(1);
+                }}
+                placeholder="Search customer or invoice ref..."
+                ariaLabel="Search reminder queue"
+              />
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setQueuePage(1);
+                }}
                 className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs"
               >
                 <option value="">All Statuses</option>
@@ -460,7 +527,10 @@ export default function NotificationsPage() {
               </select>
               <select
                 value={channelFilter}
-                onChange={(e) => setChannelFilter(e.target.value)}
+                onChange={(e) => {
+                  setChannelFilter(e.target.value);
+                  setQueuePage(1);
+                }}
                 className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs"
               >
                 <option value="">All Channels</option>
@@ -470,8 +540,9 @@ export default function NotificationsPage() {
               </select>
             </div>
 
-            <div className="khata-sheet overflow-x-auto">
-              <table className="khata-table text-xs">
+            <div className="khata-sheet overflow-hidden">
+              <div className="khata-table-viewport">
+              <table className="khata-table khata-table-compact text-xs">
                 <thead>
                   <tr>
                     <th>Customer &amp; Invoices</th>
@@ -482,14 +553,14 @@ export default function NotificationsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {notifications.length === 0 ? (
+                  {pagedQueue.items.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
-                        No reminders queued yet. Click &quot;Evaluate &amp; Queue Reminders&quot; to prepare policy-eligible reminders.
+                        No reminders matched your filter. Click &quot;Evaluate &amp; Queue Reminders&quot; to prepare policy-eligible reminders.
                       </td>
                     </tr>
                   ) : (
-                    notifications.map((n) => (
+                    pagedQueue.items.map((n) => (
                       <tr
                         key={n.id}
                         onClick={() => setSelectedNotifId(n.id)}
@@ -561,6 +632,19 @@ export default function NotificationsPage() {
                   )}
                 </tbody>
               </table>
+              </div>
+              <DataTablePagination
+                page={pagedQueue.currentPage}
+                totalPages={pagedQueue.totalPages}
+                total={pagedQueue.total}
+                pageSize={queuePageSize}
+                onPageChange={setQueuePage}
+                onPageSizeChange={(n) => {
+                  setQueuePageSize(n);
+                  setQueuePage(1);
+                }}
+                itemLabel="reminders"
+              />
             </div>
           </div>
 
@@ -620,16 +704,27 @@ export default function NotificationsPage() {
 
       {activeTab === "sandbox" && (
         <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">
-            Local Sandbox &amp; Dry-Run Outbox — every rendered message is captured here with zero external network traffic.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              Local Sandbox &amp; Dry-Run Outbox — every rendered message is captured here with zero external network traffic.
+            </p>
+            <TableSearchInput
+              value={sandboxSearch}
+              onChange={(v) => {
+                setSandboxSearch(v);
+                setSandboxPage(1);
+              }}
+              placeholder="Search sandbox recipient, party, or invoice..."
+              ariaLabel="Search sandbox inbox"
+            />
+          </div>
           <div className="grid gap-3 md:grid-cols-2">
-            {(sandboxQuery.data ?? []).length === 0 ? (
+            {pagedSandbox.items.length === 0 ? (
               <div className="col-span-2 rounded-lg border border-border bg-card p-6 text-center text-xs text-muted-foreground">
                 Sandbox inbox is empty. Queue and process reminders in Dry-Run or Sandbox mode to inspect messages here.
               </div>
             ) : (
-              (sandboxQuery.data ?? []).map((item) => (
+              pagedSandbox.items.map((item) => (
                 <div key={item.delivery_event_id} className="rounded-lg border border-border bg-card p-4 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -655,6 +750,18 @@ export default function NotificationsPage() {
               ))
             )}
           </div>
+          {pagedSandbox.total > 12 && (
+            <div className="khata-sheet overflow-hidden">
+              <DataTablePagination
+                page={pagedSandbox.currentPage}
+                totalPages={pagedSandbox.totalPages}
+                total={pagedSandbox.total}
+                pageSize={12}
+                onPageChange={setSandboxPage}
+                itemLabel="messages"
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -800,7 +907,7 @@ export default function NotificationsPage() {
 
       {activeTab === "dnc" && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <section className="khata-sheet overflow-x-auto">
+          <section className="khata-sheet overflow-hidden">
             <div className="border-b border-border px-5 py-3.5">
               <h2 className="text-sm font-bold tracking-tight">
                 Active Party Do-Not-Contact Holds ({dncQuery.data?.dnc_holds.length ?? 0})
@@ -809,7 +916,8 @@ export default function NotificationsPage() {
                 Parties on DNC never enter the outbound queue. Only authorised managers/owners may re-enable.
               </p>
             </div>
-            <table className="khata-table">
+            <div className="khata-table-viewport">
+            <table className="khata-table khata-table-compact">
               <thead>
                 <tr>
                   <th>Customer</th>
@@ -819,14 +927,14 @@ export default function NotificationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {(dncQuery.data?.dnc_holds ?? []).length === 0 ? (
+                {pagedDnc.items.length === 0 ? (
                   <tr>
                     <td colSpan={canWriteContacts ? 4 : 3} className="py-8 text-center text-xs text-muted-foreground">
                       No active party-level DNC holds.
                     </td>
                   </tr>
                 ) : (
-                  (dncQuery.data?.dnc_holds ?? []).map((h) => (
+                  pagedDnc.items.map((h) => (
                     <tr key={h.id}>
                       <td>
                         <Link
@@ -861,9 +969,18 @@ export default function NotificationsPage() {
                 )}
               </tbody>
             </table>
+            </div>
+            <DataTablePagination
+              page={pagedDnc.currentPage}
+              totalPages={pagedDnc.totalPages}
+              total={pagedDnc.total}
+              pageSize={10}
+              onPageChange={setDncPage}
+              itemLabel="holds"
+            />
           </section>
 
-          <section className="khata-sheet overflow-x-auto">
+          <section className="khata-sheet overflow-hidden">
             <div className="border-b border-border px-5 py-3.5">
               <h2 className="text-sm font-bold tracking-tight">
                 Opted-Out Contacts ({dncQuery.data?.opted_out_contacts.length ?? 0})
@@ -872,7 +989,8 @@ export default function NotificationsPage() {
                 Individual phone numbers and emails suppressed by customer opt-out or invalid contact flags.
               </p>
             </div>
-            <table className="khata-table">
+            <div className="khata-table-viewport">
+            <table className="khata-table khata-table-compact">
               <thead>
                 <tr>
                   <th>Party &amp; Contact</th>
@@ -882,14 +1000,14 @@ export default function NotificationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {(dncQuery.data?.opted_out_contacts ?? []).length === 0 ? (
+                {pagedOptOuts.items.length === 0 ? (
                   <tr>
                     <td colSpan={canWriteContacts ? 4 : 3} className="py-8 text-center text-xs text-muted-foreground">
                       No opted-out contacts recorded.
                     </td>
                   </tr>
                 ) : (
-                  (dncQuery.data?.opted_out_contacts ?? []).map((c) => (
+                  pagedOptOuts.items.map((c) => (
                     <tr key={c.contact_id}>
                       <td>
                         <Link
@@ -926,6 +1044,15 @@ export default function NotificationsPage() {
                 )}
               </tbody>
             </table>
+            </div>
+            <DataTablePagination
+              page={pagedOptOuts.currentPage}
+              totalPages={pagedOptOuts.totalPages}
+              total={pagedOptOuts.total}
+              pageSize={10}
+              onPageChange={setOptOutPage}
+              itemLabel="contacts"
+            />
           </section>
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 
@@ -20,9 +20,12 @@ import {
   formatStatus,
 } from "@/lib/format";
 import {
+  DataTablePagination,
   NoticeBar,
   PageHeader,
+  paginateSlice,
   StatusPill,
+  TableSearchInput,
   type PillTone,
 } from "@/components/ui/WorkspacePrimitives";
 
@@ -46,6 +49,9 @@ export default function ApprovalsPage() {
   const [assigneeId, setAssigneeId] = useState<string>("");
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [bannerErr, setBannerErr] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   const { data: auth } = useQuery<AuthStatus>({
     queryKey: ["auth", "me"],
@@ -69,6 +75,22 @@ export default function ApprovalsPage() {
   });
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) ?? tasks[0] ?? null;
+
+  const filteredTasks = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return tasks;
+    return tasks.filter(
+      (t) =>
+        t.party_name.toLowerCase().includes(term) ||
+        t.trigger_reason.toLowerCase().includes(term) ||
+        t.invoice_refs.some((inv) => inv.toLowerCase().includes(term)),
+    );
+  }, [tasks, searchTerm]);
+
+  const pagedTasks = useMemo(
+    () => paginateSlice(filteredTasks, page, pageSize),
+    [filteredTasks, page, pageSize],
+  );
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["approvals"] });
@@ -164,6 +186,7 @@ export default function ApprovalsPage() {
       {bannerMsg && <NoticeBar tone="success">{bannerMsg}</NoticeBar>}
       {bannerErr && <NoticeBar tone="danger">{bannerErr}</NoticeBar>}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="inline-flex rounded-md border border-border bg-surface-subtle p-1">
         {(
           [
@@ -178,6 +201,7 @@ export default function ApprovalsPage() {
             onClick={() => {
               setFilterDecision(val);
               setSelectedTaskId(null);
+              setPage(1);
             }}
             className={`rounded px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               filterDecision === val
@@ -189,10 +213,21 @@ export default function ApprovalsPage() {
           </button>
         ))}
       </div>
+      <TableSearchInput
+        value={searchTerm}
+        onChange={(v) => {
+          setSearchTerm(v);
+          setPage(1);
+        }}
+        placeholder="Search customer, invoice ref, or reason..."
+        ariaLabel="Search approval tasks"
+      />
+      </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="khata-sheet overflow-x-auto lg:col-span-7">
-          <table className="khata-table">
+        <div className="khata-sheet overflow-hidden lg:col-span-7">
+          <div className="khata-table-viewport">
+          <table className="khata-table khata-table-compact">
             <thead>
               <tr>
                 <th>Customer &amp; Invoices</th>
@@ -209,14 +244,14 @@ export default function ApprovalsPage() {
                     Loading approval queue...
                   </td>
                 </tr>
-              ) : tasks.length === 0 ? (
+              ) : pagedTasks.items.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
                     No approval tasks in this view.
                   </td>
                 </tr>
               ) : (
-                tasks.map((t) => (
+                pagedTasks.items.map((t) => (
                   <tr
                     key={t.id}
                     onClick={() => {
@@ -258,6 +293,19 @@ export default function ApprovalsPage() {
               )}
             </tbody>
           </table>
+          </div>
+          <DataTablePagination
+            page={pagedTasks.currentPage}
+            totalPages={pagedTasks.totalPages}
+            total={pagedTasks.total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+            itemLabel="approvals"
+          />
         </div>
 
         <aside className="khata-sheet border-t-2 border-t-primary p-5 text-xs lg:col-span-5">

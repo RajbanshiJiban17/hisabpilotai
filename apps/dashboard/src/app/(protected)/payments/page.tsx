@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Search } from "lucide-react";
 
@@ -14,7 +14,13 @@ import {
   type ReconcileRunRecord,
 } from "@/lib/api";
 import { formatNpr, formatShortDate, formatStatus } from "@/lib/format";
-import { NoticeBar, PageHeader } from "@/components/ui/WorkspacePrimitives";
+import {
+  DataTablePagination,
+  NoticeBar,
+  PageHeader,
+  paginateSlice,
+  TableSearchInput,
+} from "@/components/ui/WorkspacePrimitives";
 
 export default function PaymentsPage() {
   const queryClient = useQueryClient();
@@ -29,6 +35,11 @@ export default function PaymentsPage() {
   const [linkInvId, setLinkInvId] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [payPage, setPayPage] = useState(1);
+  const [payPageSize, setPayPageSize] = useState(15);
+  const [adjSearch, setAdjSearch] = useState("");
+  const [adjPage, setAdjPage] = useState(1);
+  const [adjPageSize, setAdjPageSize] = useState(15);
 
   const { data: auth } = useQuery<AuthStatus>({
     queryKey: ["auth", "me"],
@@ -39,6 +50,7 @@ export default function PaymentsPage() {
   );
 
   const params = new URLSearchParams();
+  params.set("limit", "500");
   if (search.trim()) params.set("q", search.trim());
   if (statusFilter) params.set("status", statusFilter);
   if (advanceOnly) params.set("is_advance", "true");
@@ -53,6 +65,28 @@ export default function PaymentsPage() {
     queryKey: ["payments", "adjustments"],
     queryFn: () => apiFetch<AdjustmentRecord[]>("/payments/adjustments"),
   });
+
+  const pagedPayments = useMemo(
+    () => paginateSlice(payments, payPage, payPageSize),
+    [payments, payPage, payPageSize],
+  );
+
+  const filteredAdjustments = useMemo(() => {
+    const term = adjSearch.trim().toLowerCase();
+    if (!term) return adjustments;
+    return adjustments.filter(
+      (adj) =>
+        adj.source_reference.toLowerCase().includes(term) ||
+        adj.party_name.toLowerCase().includes(term) ||
+        adj.party_code.toLowerCase().includes(term) ||
+        (adj.invoice_number || "").toLowerCase().includes(term),
+    );
+  }, [adjustments, adjSearch]);
+
+  const pagedAdjustments = useMemo(
+    () => paginateSlice(filteredAdjustments, adjPage, adjPageSize),
+    [filteredAdjustments, adjPage, adjPageSize],
+  );
 
   const { data: openInvoices = [] } = useQuery<InvoiceRecord[], ApiError>({
     queryKey: ["invoices", "open-for-alloc"],
@@ -163,14 +197,20 @@ export default function PaymentsPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPayPage(1);
+            }}
             placeholder="Search receipt key, reference, or party..."
             className="khata-input w-full pl-9"
           />
         </div>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPayPage(1);
+          }}
           className="khata-input text-xs"
         >
           <option value="">All statuses</option>
@@ -183,7 +223,10 @@ export default function PaymentsPage() {
           <input
             type="checkbox"
             checked={advanceOnly}
-            onChange={(e) => setAdvanceOnly(e.target.checked)}
+            onChange={(e) => {
+              setAdvanceOnly(e.target.checked);
+              setPayPage(1);
+            }}
           />
           Advance receipts only
         </label>
@@ -240,8 +283,9 @@ export default function PaymentsPage() {
         </section>
       )}
 
-      <section className="khata-sheet overflow-x-auto">
-        <table className="khata-table">
+      <section className="khata-sheet overflow-hidden">
+        <div className="khata-table-viewport">
+        <table className="khata-table khata-table-compact">
           <thead>
             <tr>
               <th>Receipt</th>
@@ -260,14 +304,14 @@ export default function PaymentsPage() {
                   Loading payments...
                 </td>
               </tr>
-            ) : payments.length === 0 ? (
+            ) : pagedPayments.items.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">
                   No payments matched your filter.
                 </td>
               </tr>
             ) : (
-              payments.map((pay) => (
+              pagedPayments.items.map((pay) => (
                 <tr key={pay.id} className="border-b border-border last:border-none hover:bg-muted/30">
                   <td className="px-4 py-2.5">
                     <div className="text-xs font-semibold">{pay.busy_receipt_key}</div>
@@ -340,33 +384,64 @@ export default function PaymentsPage() {
             )}
           </tbody>
         </table>
+        </div>
+        <DataTablePagination
+          page={pagedPayments.currentPage}
+          totalPages={pagedPayments.totalPages}
+          total={pagedPayments.total}
+          pageSize={payPageSize}
+          onPageChange={setPayPage}
+          onPageSizeChange={(n) => {
+            setPayPageSize(n);
+            setPayPage(1);
+          }}
+          itemLabel="receipts"
+        />
       </section>
 
-      <section className="rounded-xl border border-border bg-card overflow-x-auto">
-        <div className="border-b border-border px-4 py-3 text-sm font-semibold">
-          Credit Notes & Adjustments ({adjustments.length})
+      <section className="khata-sheet overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <div className="text-sm font-semibold">
+            Credit Notes &amp; Adjustments ({filteredAdjustments.length})
+          </div>
+          <TableSearchInput
+            value={adjSearch}
+            onChange={(v) => {
+              setAdjSearch(v);
+              setAdjPage(1);
+            }}
+            placeholder="Search credit note ref, party, invoice..."
+            ariaLabel="Search adjustments"
+          />
         </div>
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
+        <div className="khata-table-viewport">
+        <table className="khata-table khata-table-compact">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5">Ref</th>
-              <th className="px-4 py-2.5">Party</th>
-              <th className="px-4 py-2.5">Type</th>
-              <th className="px-4 py-2.5">Amount</th>
-              <th className="px-4 py-2.5">Linked Invoice</th>
-              <th className="px-4 py-2.5">Status</th>
+              <th>Ref</th>
+              <th>Party</th>
+              <th>Type</th>
+              <th>Amount</th>
+              <th>Linked Invoice</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
-            {adjustments.map((adj) => (
+            {pagedAdjustments.items.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-xs text-muted-foreground">
+                  No adjustments matched your filter.
+                </td>
+              </tr>
+            ) : pagedAdjustments.items.map((adj) => (
               <tr key={adj.id} className="border-b border-border last:border-none">
-                <td className="px-4 py-2.5 font-mono text-xs">{adj.source_reference}</td>
-                <td className="px-4 py-2.5 text-xs">
+                <td className="px-4 py-2 font-mono text-xs">{adj.source_reference}</td>
+                <td className="px-4 py-2 text-xs">
                   {adj.party_name} ({adj.party_code})
                 </td>
-                <td className="px-4 py-2.5 text-xs">{adj.adjustment_type}</td>
-                <td className="px-4 py-2.5 font-mono text-xs">{adj.amount}</td>
-                <td className="px-4 py-2.5 text-xs">
+                <td className="px-4 py-2 text-xs">{adj.adjustment_type}</td>
+                <td className="px-4 py-2 font-mono text-xs">{adj.amount}</td>
+                <td className="px-4 py-2 text-xs">
                   {adj.invoice_number ?? (
                     canReconcile ? (
                       linkAdjId === adj.id ? (
@@ -408,11 +483,24 @@ export default function PaymentsPage() {
                     )
                   )}
                 </td>
-                <td className="px-4 py-2.5 text-xs font-medium">{adj.status}</td>
+                <td className="px-4 py-2 text-xs font-medium">{adj.status}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
+        <DataTablePagination
+          page={pagedAdjustments.currentPage}
+          totalPages={pagedAdjustments.totalPages}
+          total={pagedAdjustments.total}
+          pageSize={adjPageSize}
+          onPageChange={setAdjPage}
+          onPageSizeChange={(n) => {
+            setAdjPageSize(n);
+            setAdjPage(1);
+          }}
+          itemLabel="adjustments"
+        />
       </section>
     </div>
   );

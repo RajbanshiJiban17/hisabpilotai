@@ -85,7 +85,7 @@
   }
 
   .khata-table thead th {
-    @apply border-b border-border bg-surface-subtle/75 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground;
+    @apply sticky top-0 z-10 border-b border-border bg-surface-subtle/95 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground backdrop-blur-sm;
   }
 
   .khata-table tbody tr {
@@ -94,6 +94,24 @@
 
   .khata-table tbody td {
     @apply px-4 py-2.5 align-middle;
+  }
+
+  .khata-table.khata-table-compact {
+    @apply text-xs;
+  }
+
+  .khata-table.khata-table-compact thead th {
+    @apply px-3 py-2 text-[10px];
+  }
+
+  .khata-table.khata-table-compact tbody td {
+    @apply px-3 py-1.5;
+  }
+
+  .khata-table-viewport {
+    @apply max-h-[500px] overflow-auto;
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
   }
 
   .khata-scroll {

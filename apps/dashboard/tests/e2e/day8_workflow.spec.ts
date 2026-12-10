@@ -91,10 +91,15 @@ test.describe("Day 8 RBAC & Full Operations Workflow", () => {
     await expect(page.getByText(/accepted/i).first()).toBeVisible();
     await expect(page.getByText(/SHA-256:/i)).toBeVisible();
 
-    // 2. Reconcile: verify reconciliation summary & chart load cleanly
+    // 2. Reconcile: verify reconciliation summary, chart, compact row-wise pagination & dual table switcher
     await page.goto("/reports");
     await expect(page.getByText("Net Outstanding")).toBeVisible();
     await expect(page.getByText("Customer Summary").first()).toBeVisible();
+    await page.getByRole("button", { name: /Bill-by-Bill Breakdown/i }).click();
+    await expect(page.getByLabel("Search bill-by-bill breakdown")).toBeVisible();
+    await page.getByRole("button", { name: /Both Tables/i }).click();
+    await expect(page.getByLabel("Search customer summary")).toBeVisible();
+    await expect(page.getByLabel("Search bill-by-bill breakdown")).toBeVisible();
 
     // 3. Policy Editor & Simulator & Test-Contact Allowlist
     await page.goto("/settings");
@@ -117,7 +122,11 @@ test.describe("Day 8 RBAC & Full Operations Workflow", () => {
 
     // 5. Sandbox Send & EN/NE Templates & DNC Manager
     await page.goto("/notifications");
-    await page.getByRole("button", { name: "Process Queue Now" }).click().catch(() => {});
+    await expect(page.getByText(/Queue active|Queue PAUSED/)).toBeVisible();
+    const processBtn = page.getByRole("button", { name: "Process Queue Now" });
+    if (await processBtn.isEnabled()) {
+      await processBtn.click({ timeout: 5_000 }).catch(() => {});
+    }
     await page.getByRole("button", { name: "Sandbox Inbox" }).click();
     await expect(page.getByRole("table").or(page.getByText(/Sandbox/i).first())).toBeVisible();
 

@@ -313,8 +313,9 @@ export default function PartiesPage() {
         />
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-12">
-          <section className="khata-sheet overflow-x-auto lg:col-span-7">
-            <table className="khata-table">
+          <section className="khata-sheet overflow-hidden lg:col-span-7">
+            <div className="khata-table-viewport">
+            <table className="khata-table khata-table-compact">
               <thead>
                 <tr>
                   <th className="whitespace-nowrap">Code</th>
@@ -384,6 +385,7 @@ export default function PartiesPage() {
                 )}
               </tbody>
             </table>
+            </div>
             {partiesQuery.data && (
               <DataTablePagination
                 page={partiesQuery.data.page}

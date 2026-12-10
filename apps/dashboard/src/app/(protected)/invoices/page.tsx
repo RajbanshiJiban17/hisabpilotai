@@ -291,8 +291,9 @@ export default function InvoicesPage() {
           onRetry={() => void invoicesQuery.refetch()}
         />
       ) : (
-        <section className="khata-sheet overflow-x-auto">
-          <table className="khata-table">
+        <section className="khata-sheet overflow-hidden">
+          <div className="khata-table-viewport">
+          <table className="khata-table khata-table-compact">
             <thead>
               <tr>
                 <th>
@@ -428,6 +429,7 @@ export default function InvoicesPage() {
               )}
             </tbody>
           </table>
+          </div>
 
           {data && (
             <DataTablePagination

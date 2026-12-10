@@ -19,9 +19,12 @@ import {
 } from "@/lib/api";
 import { formatDateTime, formatStatus } from "@/lib/format";
 import {
+  DataTablePagination,
   NoticeBar,
   PageHeader,
+  paginateSlice,
   StatusPill,
+  TableSearchInput,
   TableSkeleton,
 } from "@/components/ui/WorkspacePrimitives";
 
@@ -45,6 +48,11 @@ export default function ImportsPage() {
   const [preview, setPreview] = useState<MappingPreviewResult | null>(null);
   const [draftMapping, setDraftMapping] = useState<Record<string, string>>({});
   const [mappingNotes, setMappingNotes] = useState("Verified against BUSY export headers");
+  const [jobPage, setJobPage] = useState(1);
+  const [jobPageSize, setJobPageSize] = useState(10);
+  const [issueSearch, setIssueSearch] = useState("");
+  const [issuePage, setIssuePage] = useState(1);
+  const [issuePageSize, setIssuePageSize] = useState(15);
 
   useEffect(() => {
     const jobParam = new URLSearchParams(window.location.search).get("job");
@@ -420,12 +428,13 @@ export default function ImportsPage() {
       </div>
 
       {/* Job History Table */}
-      <section className="khata-sheet overflow-x-auto">
-        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+      <section className="khata-sheet overflow-hidden">
+        <div className="flex items-center justify-between border-b border-border px-5 py-3">
           <h2 className="text-sm font-bold tracking-tight">{t("jobsTitle")}</h2>
           <span className="font-mono text-xs text-muted-foreground">{jobs.length} job(s)</span>
         </div>
-        <table className="khata-table">
+        <div className="khata-table-viewport">
+        <table className="khata-table khata-table-compact">
           <thead>
             <tr>
               <th>Job</th>
@@ -447,7 +456,7 @@ export default function ImportsPage() {
                 </td>
               </tr>
             ) : (
-              jobs.map((job) => (
+              paginateSlice(jobs, jobPage, jobPageSize).items.map((job) => (
                 <tr
                   key={job.id}
                   tabIndex={0}
@@ -455,9 +464,13 @@ export default function ImportsPage() {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedJobId(job.id);
+                      setIssuePage(1);
                     }
                   }}
-                  onClick={() => setSelectedJobId(job.id)}
+                  onClick={() => {
+                    setSelectedJobId(job.id);
+                    setIssuePage(1);
+                  }}
                   className={`cursor-pointer ${
                     selectedJobId === job.id
                       ? "bg-primary/[0.07] shadow-[inset_3px_0_0_hsl(var(--primary))]"
@@ -493,6 +506,21 @@ export default function ImportsPage() {
             )}
           </tbody>
         </table>
+        </div>
+        {jobs.length > 0 && (
+          <DataTablePagination
+            page={Math.min(jobPage, Math.max(1, Math.ceil(jobs.length / jobPageSize)))}
+            totalPages={Math.max(1, Math.ceil(jobs.length / jobPageSize))}
+            total={jobs.length}
+            pageSize={jobPageSize}
+            onPageChange={setJobPage}
+            onPageSizeChange={(n) => {
+              setJobPageSize(n);
+              setJobPage(1);
+            }}
+            itemLabel="jobs"
+          />
+        )}
       </section>
 
       {/* Source File Info & Row-Level Error Inspector */}
@@ -557,32 +585,72 @@ export default function ImportsPage() {
             </div>
           )}
 
-          {jobDetail.issues.length > 0 && (
-            <div className="khata-scroll max-h-72 overflow-y-auto rounded-md border border-border">
-              <table className="khata-table">
-                <thead>
-                  <tr>
-                    <th>Row</th>
-                    <th>Code</th>
-                    <th>Details</th>
-                    <th>Raw Payload</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {jobDetail.issues.map((iss) => (
-                    <tr key={iss.id}>
-                      <td className="font-mono text-xs">{iss.row_number}</td>
-                      <td className="font-mono text-xs font-semibold">{iss.issue_code}</td>
-                      <td className="text-xs text-muted-foreground">{iss.details}</td>
-                      <td className="max-w-md truncate font-mono text-[11px] text-muted-foreground">
-                        {iss.raw_row_json ? JSON.stringify(iss.raw_row_json) : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {jobDetail.issues.length > 0 && (() => {
+            const term = issueSearch.trim().toLowerCase();
+            const filteredIssues = term
+              ? jobDetail.issues.filter(
+                  (iss) =>
+                    String(iss.row_number).includes(term) ||
+                    iss.issue_code.toLowerCase().includes(term) ||
+                    iss.details.toLowerCase().includes(term),
+                )
+              : jobDetail.issues;
+            const pagedIssues = paginateSlice(filteredIssues, issuePage, issuePageSize);
+            return (
+              <div className="overflow-hidden rounded-md border border-border">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle/30 px-3 py-2">
+                  <TableSearchInput
+                    value={issueSearch}
+                    onChange={(v) => {
+                      setIssueSearch(v);
+                      setIssuePage(1);
+                    }}
+                    placeholder="Filter row issues by row #, code, or message..."
+                    ariaLabel="Search import row issues"
+                  />
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {filteredIssues.length} matching issue(s)
+                  </span>
+                </div>
+                <div className="khata-table-viewport max-h-80">
+                  <table className="khata-table khata-table-compact">
+                    <thead>
+                      <tr>
+                        <th>Row</th>
+                        <th>Code</th>
+                        <th>Details</th>
+                        <th>Raw Payload</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedIssues.items.map((iss) => (
+                        <tr key={iss.id}>
+                          <td className="font-mono text-xs">{iss.row_number}</td>
+                          <td className="font-mono text-xs font-semibold">{iss.issue_code}</td>
+                          <td className="text-xs text-muted-foreground">{iss.details}</td>
+                          <td className="max-w-md truncate font-mono text-[11px] text-muted-foreground">
+                            {iss.raw_row_json ? JSON.stringify(iss.raw_row_json) : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <DataTablePagination
+                  page={pagedIssues.currentPage}
+                  totalPages={pagedIssues.totalPages}
+                  total={pagedIssues.total}
+                  pageSize={issuePageSize}
+                  onPageChange={setIssuePage}
+                  onPageSizeChange={(n) => {
+                    setIssuePageSize(n);
+                    setIssuePage(1);
+                  }}
+                  itemLabel="issues"
+                />
+              </div>
+            );
+          })()}
         </section>
       )}
     </div>

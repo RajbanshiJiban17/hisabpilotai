@@ -1,5 +1,14 @@
 import React from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 
 interface PageHeaderProps {
   eyebrow?: string;
@@ -218,6 +227,8 @@ export function DataTablePagination({
   pageSize,
   onPageChange,
   onPageSizeChange,
+  pageSizeOptions = [10, 15, 25, 50, 100],
+  itemLabel = "records",
 }: {
   page: number;
   totalPages: number;
@@ -225,18 +236,32 @@ export function DataTablePagination({
   pageSize: number;
   onPageChange: (nextPage: number) => void;
   onPageSizeChange?: (nextSize: number) => void;
+  pageSizeOptions?: number[];
+  itemLabel?: string;
 }) {
+  const safeTotalPages = Math.max(1, totalPages);
+  const safePage = Math.min(Math.max(1, page), safeTotalPages);
+  const startIdx = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIdx = total === 0 ? 0 : Math.min(total, safePage * pageSize);
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-subtle/35 px-4 py-2.5 text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-subtle/40 px-4 py-2.5 text-xs">
       <div className="text-muted-foreground">
-        Showing page{" "}
-        <span className="ledger-nums font-mono font-semibold text-foreground">{page}</span> of{" "}
-        <span className="ledger-nums font-mono font-semibold text-foreground">{totalPages}</span>{" "}
-        (<span className="ledger-nums font-mono">{total.toLocaleString("en-IN")}</span> total records)
+        Showing{" "}
+        <span className="ledger-nums font-mono font-semibold text-foreground">
+          {startIdx.toLocaleString("en-IN")}–{endIdx.toLocaleString("en-IN")}
+        </span>{" "}
+        of{" "}
+        <span className="ledger-nums font-mono font-semibold text-foreground">
+          {total.toLocaleString("en-IN")}
+        </span>{" "}
+        {itemLabel} · Page{" "}
+        <span className="ledger-nums font-mono font-semibold text-foreground">{safePage}</span>/
+        <span className="ledger-nums font-mono">{safeTotalPages}</span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {onPageSizeChange && (
-          <label className="flex items-center gap-1.5 text-muted-foreground">
+          <label className="mr-1 flex items-center gap-1.5 text-muted-foreground">
             <span>Rows</span>
             <select
               aria-label="Rows per page"
@@ -244,7 +269,7 @@ export function DataTablePagination({
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
               className="khata-input py-1 text-xs"
             >
-              {[15, 25, 50, 100].map((n) => (
+              {pageSizeOptions.map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
@@ -254,25 +279,117 @@ export function DataTablePagination({
         )}
         <button
           type="button"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(1)}
+          className="khata-btn-outline px-2 py-1"
+          aria-label="First page"
+          title="First page"
+        >
+          <ChevronsLeft className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(safePage - 1)}
           className="khata-btn-outline px-2.5 py-1"
           aria-label="Previous page"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
           Prev
         </button>
+        {safeTotalPages > 2 && (
+          <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+            <span>Go</span>
+            <input
+              type="number"
+              min={1}
+              max={safeTotalPages}
+              aria-label="Jump to page"
+              value={safePage}
+              onChange={(e) => {
+                const v = Number.parseInt(e.target.value, 10);
+                if (!Number.isNaN(v)) {
+                  onPageChange(Math.min(Math.max(1, v), safeTotalPages));
+                }
+              }}
+              className="khata-input ledger-nums w-14 py-1 text-center font-mono text-xs"
+            />
+          </label>
+        )}
         <button
           type="button"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
+          disabled={safePage >= safeTotalPages}
+          onClick={() => onPageChange(safePage + 1)}
           className="khata-btn-outline px-2.5 py-1"
           aria-label="Next page"
         >
           Next
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
+        <button
+          type="button"
+          disabled={safePage >= safeTotalPages}
+          onClick={() => onPageChange(safeTotalPages)}
+          className="khata-btn-outline px-2 py-1"
+          aria-label="Last page"
+          title="Last page"
+        >
+          <ChevronsRight className="h-3.5 w-3.5" />
+        </button>
       </div>
+    </div>
+  );
+}
+
+export function paginateSlice<T>(
+  rows: readonly T[],
+  page: number,
+  pageSize: number,
+): { items: T[]; total: number; totalPages: number; currentPage: number } {
+  const total = rows.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(Math.max(1, page), totalPages);
+  const start = (currentPage - 1) * pageSize;
+  return {
+    items: rows.slice(start, start + pageSize),
+    total,
+    totalPages,
+    currentPage,
+  };
+}
+
+export function TableSearchInput({
+  value,
+  onChange,
+  placeholder = "Search records...",
+  ariaLabel = "Search table",
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  placeholder?: string;
+  ariaLabel?: string;
+}) {
+  return (
+    <div className="relative min-w-[200px] flex-1 max-w-xs">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+      <input
+        type="text"
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="khata-input w-full py-1.5 pl-8 pr-7 text-xs"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Clear search"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
     </div>
   );
 }
