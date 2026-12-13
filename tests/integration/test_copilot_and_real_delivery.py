@@ -132,6 +132,54 @@ def test_copilot_bilingual_grounding_diagnostics_and_actions(
 
     csrf = _login(client, DEMO_USERS[0][0], DEMO_USERS[0][3])
 
+    # 0. Pure greetings return greeting-only reply with zero unsolicited cards
+    r_hi = client.post(
+        "/api/v1/assistant/chat",
+        headers=csrf,
+        json={"message": "namaste", "language": "auto"},
+    )
+    assert r_hi.status_code == 200
+    assert r_hi.json()["intent"] == "greeting"
+    assert r_hi.json()["language"] == "ne"
+    assert r_hi.json()["cards"] == []
+
+    r_hello = client.post(
+        "/api/v1/assistant/chat",
+        headers=csrf,
+        json={"message": "hello", "language": "auto"},
+    )
+    assert r_hello.status_code == 200
+    assert r_hello.json()["intent"] == "greeting"
+    assert r_hello.json()["language"] == "en"
+    assert r_hello.json()["cards"] == []
+
+    # Off-topic query stays honest without dumping ledger data
+    r_oos = client.post(
+        "/api/v1/assistant/chat",
+        headers=csrf,
+        json={"message": "What is the football score today?", "language": "en"},
+    )
+    assert r_oos.status_code == 200
+    assert r_oos.json()["intent"] == "out_of_scope"
+    assert r_oos.json()["cards"] == []
+
+    # Question-specific intents: due today & approvals
+    r_due = client.post(
+        "/api/v1/assistant/chat",
+        headers=csrf,
+        json={"message": "due today", "language": "en"},
+    )
+    assert r_due.status_code == 200
+    assert r_due.json()["intent"] == "due_today"
+
+    r_app = client.post(
+        "/api/v1/assistant/chat",
+        headers=csrf,
+        json={"message": "pending approvals", "language": "en"},
+    )
+    assert r_app.status_code == 200
+    assert r_app.json()["intent"] == "approvals_status"
+
     # 1. Roman Nepali query: who owes how much?
     r_owe = client.post(
         "/api/v1/assistant/chat",

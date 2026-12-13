@@ -92,6 +92,10 @@ _ROMAN_NEPALI_WORDS = frozenset(
         "milaideu",
         "deu",
         "dinus",
+        "namaste",
+        "namaskar",
+        "sanchai",
+        "kasto",
     }
 )
 _QUERY_STOPWORDS = _ROMAN_NEPALI_WORDS | frozenset(
@@ -309,7 +313,9 @@ def _find_matching_party(
 
 
 def _classify_intent(query_text: str, matched_party: Party | None) -> str:
-    q = query_text.lower()
+    q = query_text.strip().lower()
+    tokens = set(re.findall(r"[a-zA-Z0-9\u0900-\u097f]+", q))
+
     diag_kws = (
         "kina",
         "why",
@@ -339,6 +345,57 @@ def _classify_intent(query_text: str, matched_party: Party | None) -> str:
 
     if matched_party is not None:
         return "party_detail"
+
+    greeting_words = {
+        "hi",
+        "hello",
+        "hey",
+        "namaste",
+        "namaskar",
+        "sanchai",
+        "नमस्ते",
+        "नमस्कार",
+        "हाय",
+        "हेल्लो",
+    }
+    greeting_phrases = ("good morning", "good afternoon", "good evening", "k xa", "ke xa", "के छ")
+    has_ledger_term = bool(
+        tokens
+        & {
+            "baki",
+            "baaki",
+            "owe",
+            "owes",
+            "due",
+            "overdue",
+            "payment",
+            "invoice",
+            "bill",
+            "hisab",
+            "summary",
+            "approval",
+            "exception",
+            "message",
+            "reminder",
+            "uthaunu",
+            "बाँकी",
+            "हिसाब",
+            "म्यासेज",
+        }
+    )
+    if not has_ledger_term and (
+        bool(tokens & greeting_words) or any(p in q for p in greeting_phrases)
+    ):
+        return "greeting"
+
+    if any(k in q for k in ("approval", "approvals", "approve", "स्वीकृत")):
+        return "approvals_status"
+
+    if any(k in q for k in ("exception", "exceptions", "dispute", "unmatched", "dnc", "विवाद")):
+        return "exceptions_status"
+
+    if any(k in q for k in ("due today", "aaja due", "आज due", "आजको due", "upcoming")):
+        return "due_today"
 
     collect_kws = (
         "uthaunu",
@@ -370,6 +427,7 @@ def _classify_intent(query_text: str, matched_party: Party | None) -> str:
         "owed",
         "debtor",
         "due",
+        "overdue",
         "balance",
         "list",
         "sabai",
@@ -382,7 +440,23 @@ def _classify_intent(query_text: str, matched_party: Party | None) -> str:
     if any(k in q for k in owe_kws):
         return "who_owes_what"
 
-    return "portfolio_summary"
+    if any(
+        k in q
+        for k in (
+            "summary",
+            "overview",
+            "hisab",
+            "status",
+            "report",
+            "help",
+            "सारांश",
+            "हिसाब",
+            "सहायता",
+        )
+    ):
+        return "portfolio_summary"
+
+    return "out_of_scope"
 
 
 @dataclass(frozen=True)
@@ -1123,6 +1197,221 @@ def _handle_portfolio_summary(
     return "\n".join(lines), facts, cards, actions, None
 
 
+def _handle_greeting(
+    *,
+    user: User,
+    lang: LanguageCode,
+) -> tuple[str, dict[str, Any], list[ChatbotCardRow], list[ChatbotActionSuggestion], int | None]:
+    first_name = (user.full_name or "there").split("(", 1)[0].strip().split()[0]
+    if lang == LanguageCode.NE:
+        reply = (
+            f"नमस्ते **{first_name}**! के सहयोग गरौँ?\n"
+            "तपाईँ मलाई सिधै सोध्न सक्नुहुन्छ:\n"
+            "• कसको कति बाँकी छ?\n"
+            "• आज कसलाई payment उठाउने / म्यासेज पठाउने?\n"
+            "• म्यासेज किन आइरहेको छैन?\n"
+            "• कुनै ग्राहक वा बिलको विवरण (जस्तै `PTY-0001`)"
+        )
+    else:
+        reply = (
+            f"Namaste **{first_name}**! How can I help you today?\n"
+            "Ask me anything specific about your ledger:\n"
+            "• Who owes how much right now?\n"
+            "• Who should we collect payments from today?\n"
+            "• Why aren't messages going out?\n"
+            "• A specific party or invoice (e.g. `PTY-0001`)"
+        )
+    return reply, {"greeting": True}, [], [], None
+
+
+def _handle_out_of_scope(
+    *,
+    lang: LanguageCode,
+) -> tuple[str, dict[str, Any], list[ChatbotCardRow], list[ChatbotActionSuggestion], int | None]:
+    if lang == LanguageCode.NE:
+        reply = (
+            "माफ गर्नुहोला, म केवल तपाईँको **HisabPilot खाता (बाँकी रकम, due बिल, approval, "
+            "exception, र reminder delivery)** बारे मात्र वास्तविक डाटाबाट जवाफ दिन्छु।\n"
+            "तलका प्रश्नहरू मध्ये एक सोधेर हेर्नुहोस्।"
+        )
+    else:
+        reply = (
+            "I only answer questions grounded in your **HisabPilot ledger (customer balances, "
+            "overdue/due-today bills, approvals, exceptions, and reminder delivery)**.\n"
+            "Try asking about a party, dues, or message status."
+        )
+    return reply, {"out_of_scope": True}, [], [], None
+
+
+def _handle_due_today(
+    db: Session,
+    *,
+    company: Company,
+    lang: LanguageCode,
+    today_local: date,
+) -> tuple[str, dict[str, Any], list[ChatbotCardRow], list[ChatbotActionSuggestion], int | None]:
+    dash = build_owner_dashboard(db, company_id=company.id)
+    k = dash.kpis
+    invs = list(
+        db.execute(
+            select(Invoice, Party.display_name, Party.busy_party_code)
+            .join(Party, Party.id == Invoice.party_id)
+            .where(
+                Invoice.company_id == company.id,
+                Invoice.status.notin_([InvoiceStatus.PAID, InvoiceStatus.CANCELLED]),
+                Invoice.outstanding_amount > 0,
+                Invoice.due_date == today_local,
+            )
+            .order_by(Invoice.outstanding_amount.desc())
+            .limit(8)
+        ).all()
+    )
+    if lang == LanguageCode.NE:
+        reply = (
+            f"आज (`{today_local}`) Due भएका बिल: **{k.due_today_count}** | "
+            f"रकम: **{_fmt_npr(k.due_today_npr)}**\n"
+            f"आगामी {k.upcoming_days} दिनभित्र Due: **{k.upcoming_due_count}** बिल "
+            f"(**{_fmt_npr(k.upcoming_due_npr)}**)"
+        )
+    else:
+        reply = (
+            f"Due Today (`{today_local}`): **{k.due_today_count}** bill(s) totaling "
+            f"**{_fmt_npr(k.due_today_npr)}**.\n"
+            f"Upcoming ({k.upcoming_days}d): **{k.upcoming_due_count}** bill(s) totaling "
+            f"**{_fmt_npr(k.upcoming_due_npr)}**."
+        )
+    cards = [
+        ChatbotCardRow(
+            title=f"{p_name} ({p_code})",
+            subtitle=f"{inv.invoice_number} · Due {today_local.isoformat()}",
+            amount_npr=_fmt_npr(inv.outstanding_amount),
+            badge="Due Today",
+            badge_tone="warn",
+            href=f"/parties?party_id={inv.party_id}",
+            party_id=inv.party_id,
+        )
+        for inv, p_name, p_code in invs
+    ]
+    facts: dict[str, Any] = {
+        "due_today_npr": str(k.due_today_npr),
+        "due_today_count": k.due_today_count,
+        "upcoming_due_npr": str(k.upcoming_due_npr),
+    }
+    return reply, facts, cards, [], None
+
+
+def _handle_approvals_status(
+    db: Session,
+    *,
+    company: Company,
+    lang: LanguageCode,
+) -> tuple[str, dict[str, Any], list[ChatbotCardRow], list[ChatbotActionSuggestion], int | None]:
+    rows = list(
+        db.execute(
+            select(ApprovalTask, Notification, Party.display_name, Party.busy_party_code)
+            .join(Notification, Notification.id == ApprovalTask.notification_id)
+            .join(Party, Party.id == Notification.party_id)
+            .where(
+                ApprovalTask.company_id == company.id,
+                ApprovalTask.decision == ApprovalDecision.PENDING,
+            )
+            .order_by(Notification.amount_npr_snapshot.desc())
+            .limit(6)
+        ).all()
+    )
+    total_pending = int(
+        db.execute(
+            select(func.count(ApprovalTask.id)).where(
+                ApprovalTask.company_id == company.id,
+                ApprovalTask.decision == ApprovalDecision.PENDING,
+            )
+        ).scalar_one()
+    )
+    if lang == LanguageCode.NE:
+        reply = (
+            f"हाल स्वीकृति (Approval) पर्खिरहेका कार्य: **{total_pending}**।"
+            if total_pending > 0
+            else "हाल कुनै Approval कार्य बाँकी छैन।"
+        )
+    else:
+        reply = (
+            f"There are currently **{total_pending}** pending high-value approval task(s)."
+            if total_pending > 0
+            else "There are no pending approval tasks right now."
+        )
+    cards = [
+        ChatbotCardRow(
+            title=f"{p_name} ({p_code})",
+            subtitle=f"Stage: {notif.stage.value} · Channel: {notif.channel.value.upper()}",
+            amount_npr=_fmt_npr(notif.amount_npr_snapshot),
+            badge="Pending",
+            badge_tone="warn",
+            href="/approvals",
+            party_id=notif.party_id,
+        )
+        for _task, notif, p_name, p_code in rows
+    ]
+    actions = [
+        ChatbotActionSuggestion(
+            action_id="open_link",
+            label="Approval Centre" if lang == LanguageCode.EN else "Approval Centre खोल्नुहोस्",
+            description="Review and approve/reject pending reminders",
+            href="/approvals",
+        )
+    ]
+    return reply, {"pending_approvals": total_pending}, cards, actions, None
+
+
+def _handle_exceptions_status(
+    db: Session,
+    *,
+    company: Company,
+    lang: LanguageCode,
+) -> tuple[str, dict[str, Any], list[ChatbotCardRow], list[ChatbotActionSuggestion], int | None]:
+    counts = db.execute(
+        select(ExceptionRecord.exception_type, func.count(ExceptionRecord.id))
+        .where(
+            ExceptionRecord.company_id == company.id,
+            ExceptionRecord.status == ExceptionStatus.OPEN,
+        )
+        .group_by(ExceptionRecord.exception_type)
+    ).all()
+    total = sum(int(c) for _, c in counts)
+    if lang == LanguageCode.NE:
+        reply = f"हाल खुला Exceptions: **{total}**।" if total > 0 else "हाल कुनै खुला Exception छैन।"
+    else:
+        reply = (
+            f"There are **{total}** open exception(s) requiring review."
+            if total > 0
+            else "There are no open exceptions right now."
+        )
+    cards = [
+        ChatbotCardRow(
+            title=exc_type.value.replace("_", " ").title(),
+            subtitle="Open exception requiring staff verification",
+            badge=f"{cnt} open",
+            badge_tone="danger" if cnt > 0 else "good",
+            href="/exceptions",
+        )
+        for exc_type, cnt in counts
+    ]
+    actions = [
+        ChatbotActionSuggestion(
+            action_id="open_link",
+            label="Exception Centre" if lang == LanguageCode.EN else "Exceptions हेर्नुहोस्",
+            description="Resolve unmatched receipts, duplicates, or missing contacts",
+            href="/exceptions",
+        )
+    ]
+    return (
+        reply,
+        {"open_exceptions": total, "by_type": {t.value: int(c) for t, c in counts}},
+        cards,
+        actions,
+        None,
+    )
+
+
 def answer_chatbot_query(
     db: Session,
     *,
@@ -1143,7 +1432,11 @@ def answer_chatbot_query(
     )
     intent = _classify_intent(payload.message, matched_party)
 
-    if intent == "messaging_diagnostics":
+    if intent == "greeting":
+        reply, facts, cards, actions, active_pid = _handle_greeting(user=user, lang=lang)
+    elif intent == "out_of_scope":
+        reply, facts, cards, actions, active_pid = _handle_out_of_scope(lang=lang)
+    elif intent == "messaging_diagnostics":
         reply, facts, cards, actions, active_pid = _handle_messaging_diagnostics(
             db, company=company, user=user, lang=lang
         )
@@ -1155,6 +1448,18 @@ def answer_chatbot_query(
             user=user,
             lang=lang,
             today_local=today_local,
+        )
+    elif intent == "due_today":
+        reply, facts, cards, actions, active_pid = _handle_due_today(
+            db, company=company, lang=lang, today_local=today_local
+        )
+    elif intent == "approvals_status":
+        reply, facts, cards, actions, active_pid = _handle_approvals_status(
+            db, company=company, lang=lang
+        )
+    elif intent == "exceptions_status":
+        reply, facts, cards, actions, active_pid = _handle_exceptions_status(
+            db, company=company, lang=lang
         )
     elif intent == "collection_plan":
         reply, facts, cards, actions, active_pid = _handle_collection_plan(
