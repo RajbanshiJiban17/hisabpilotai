@@ -22,13 +22,18 @@ TARGET_DB="${2:-${MYSQL_DATABASE:-hisabpilot}}"
 : "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set}"
 : "${BACKUP_ENCRYPTION_PASSPHRASE:?BACKUP_ENCRYPTION_PASSPHRASE must be set}"
 
-docker compose exec -T mysql mysql -uroot "-p${MYSQL_ROOT_PASSWORD}" \
+if [[ ! "${TARGET_DB}" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "Invalid TARGET_DB identifier" >&2
+  exit 1
+fi
+
+docker compose exec -T -e MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" mysql mysql -uroot \
   -e "CREATE DATABASE IF NOT EXISTS \`${TARGET_DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
 openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BACKUP_ENCRYPTION_PASSPHRASE -in "${BACKUP_FILE}" \
   | gunzip -c \
-  | docker compose exec -T mysql mysql -uroot "-p${MYSQL_ROOT_PASSWORD}" --default-character-set=utf8mb4 "${TARGET_DB}"
+  | docker compose exec -T -e MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" mysql mysql -uroot --default-character-set=utf8mb4 "${TARGET_DB}"
 
 echo "Restore completed into database: ${TARGET_DB}"
-docker compose exec -T mysql mysql -uroot "-p${MYSQL_ROOT_PASSWORD}" "${TARGET_DB}" \
+docker compose exec -T -e MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" mysql mysql -uroot "${TARGET_DB}" \
   -e "SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema='${TARGET_DB}';"

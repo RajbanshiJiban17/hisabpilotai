@@ -653,6 +653,7 @@ def reverse_payment_allocation(
 
     alloc.status = AllocationStatus.REVERSED
     alloc.notes = f"{alloc.notes or ''} | Reversed: {reason.strip()}".strip(" |")
+    db.flush()
 
     invoice = db.execute(
         select(Invoice).where(Invoice.company_id == company_id, Invoice.id == alloc.invoice_id)
@@ -712,6 +713,7 @@ def link_adjustment_to_invoice(
 
     adj.invoice_id = invoice.id
     adj.status = AdjustmentStatus.APPLIED
+    db.flush()
     recalculate_invoice_balance(db, company_id=company_id, invoice=invoice)
 
     now = datetime.now(UTC)

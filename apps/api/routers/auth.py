@@ -35,6 +35,7 @@ from shared.security.tokens import (
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+_DUMMY_PASSWORD_HASH = hash_password("Dummy!TimingGuard2026#")
 
 
 def _as_utc(dt: datetime | None) -> datetime | None:
@@ -150,6 +151,7 @@ def login(
     user = users[0] if users else None
 
     if user is None:
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",

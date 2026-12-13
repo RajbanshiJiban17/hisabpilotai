@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from decimal import InvalidOperation
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from apps.api.middleware.security import RequestIDMiddleware, SecurityHeadersMiddleware
 from apps.api.routers import (
@@ -64,6 +67,20 @@ def create_app() -> FastAPI:
     app.include_router(notifications.router)
     app.include_router(approvals.router)
     app.include_router(webhooks.router)
+
+    @app.exception_handler(OverflowError)
+    async def _overflow_error_handler(_request: Request, _exc: OverflowError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Numeric value out of valid 64-bit integer range"},
+        )
+
+    @app.exception_handler(InvalidOperation)
+    async def _decimal_error_handler(_request: Request, _exc: InvalidOperation) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Decimal value precision out of supported range"},
+        )
 
     return app
 

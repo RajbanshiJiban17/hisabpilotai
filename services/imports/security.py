@@ -19,6 +19,8 @@ FORBIDDEN_MAGIC_PREFIXES = (
     b"MZ",  # Windows PE/EXE
     b"%PDF",  # PDF disguised as CSV
 )
+_DISGUISED_MARKUP_SNIFFS = (b"<!doctype", b"<html", b"<script", b"<svg", b"<?php")
+_XML_DANGEROUS_MARKERS = (b"<!entity", b"<!doctype")
 SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -31,8 +33,8 @@ class ImportSecurityError(ValueError):
 
 
 def sanitize_filename(filename: str) -> str:
-    base = Path(filename).name.strip()
-    cleaned = SAFE_FILENAME_RE.sub("_", base)
+    base = Path(filename).name.strip().lstrip(".")
+    cleaned = SAFE_FILENAME_RE.sub("_", base).strip("._")
     return cleaned[:120] or "upload.csv"
 
 
@@ -50,6 +52,8 @@ def _check_xlsx_safety(content: bytes) -> None:
             names = set()
             for info in infos:
                 names.add(info.filename)
+                if ".." in Path(info.filename).parts or info.filename.startswith(("/", "\\")):
+                    raise ImportSecurityError("ZIP_TRAVERSAL", "Unsafe path inside XLSX archive")
                 total_uncompressed += info.file_size
                 if info.compress_size > 0 and (info.file_size / info.compress_size) > MAX_ZIP_RATIO:
                     raise ImportSecurityError(
@@ -59,6 +63,13 @@ def _check_xlsx_safety(content: bytes) -> None:
                     raise ImportSecurityError(
                         "ZIP_BOMB", "XLSX uncompressed content exceeds 100 MB limit"
                     )
+                if info.filename.lower().endswith((".xml", ".rels")):
+                    xml_head = zf.read(info.filename)[:65536].lower()
+                    if any(marker in xml_head for marker in _XML_DANGEROUS_MARKERS):
+                        raise ImportSecurityError(
+                            "XXE_BLOCKED",
+                            "XLSX XML contains disallowed DOCTYPE or ENTITY declaration",
+                        )
             if "[Content_Types].xml" not in names:
                 raise ImportSecurityError("INVALID_XLSX", "Archive is missing [Content_Types].xml")
     except zipfile.BadZipFile as exc:
@@ -74,6 +85,11 @@ def _check_csv_safety(content: bytes) -> None:
         )
     if b"\x00" in content[:8192]:
         raise ImportSecurityError("INVALID_MAGIC_BYTES", "CSV contains binary NUL bytes")
+    sniff = content[:2048].lstrip().lower()
+    if any(sniff.startswith(tag) for tag in _DISGUISED_MARKUP_SNIFFS):
+        raise ImportSecurityError(
+            "DISGUISED_MARKUP", "HTML/script/SVG markup disguised with .csv extension"
+        )
     try:
         content.decode("utf-8-sig")
     except UnicodeDecodeError as exc:

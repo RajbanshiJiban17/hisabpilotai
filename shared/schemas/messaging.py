@@ -46,7 +46,9 @@ class TemplateCreateRequest(APIModel):
 class GroundedFacts(APIModel):
     company_name: str = Field(min_length=2, max_length=200)
     customer_name: str = Field(min_length=1, max_length=200)
-    amount_npr: Decimal = Field(gt=Decimal("0.00"))
+    amount_npr: Decimal = Field(
+        gt=Decimal("0.00"), le=Decimal("999999999999.99"), allow_inf_nan=False
+    )
     currency: str = Field(default="NPR", min_length=3, max_length=3)
     invoice_refs: list[str] = Field(min_length=1)
     due_date: date

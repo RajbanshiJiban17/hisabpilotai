@@ -13,6 +13,7 @@ import httpx
 
 from shared.config import get_settings
 from shared.schemas.messaging import AIDraftValidationResult, GroundedFacts
+from shared.security.ssrf import validate_external_url
 
 _ISO_DATE_RE = re.compile(r"\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b")
 _DMY_DATE_RE = re.compile(r"\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b")
@@ -103,7 +104,10 @@ _UNSAFE_REDIRECT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 def format_npr_plain(amount: Decimal) -> str:
     """Format Decimal amount consistently with thousands comma and 2 decimals."""
-    return f"{amount.quantize(Decimal('0.01')):,.2f}"
+    try:
+        return f"{amount.quantize(Decimal('0.01')):,.2f}"
+    except InvalidOperation as exc:
+        raise ValueError("Amount exceeds printable decimal precision") from exc
 
 
 class LLMAdapter(Protocol):
@@ -158,7 +162,10 @@ class OpenAICompatibleLLMAdapter:
         self.model = model
 
     def generate(self, *, system_prompt: str, user_prompt: str, timeout_seconds: float) -> str:
-        url = f"{self.base_url}/chat/completions"
+        safe_base = validate_external_url(
+            self.base_url, require_https=(get_settings().app_env == "production")
+        ).rstrip("/")
+        url = f"{safe_base}/chat/completions"
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         payload = {
             "model": self.model,
@@ -168,7 +175,7 @@ class OpenAICompatibleLLMAdapter:
                 {"role": "user", "content": user_prompt},
             ],
         }
-        with httpx.Client(timeout=timeout_seconds) as client:
+        with httpx.Client(timeout=timeout_seconds, follow_redirects=False) as client:
             resp = client.post(url, headers=headers, json=payload)
             resp.raise_for_status()
             data = resp.json()

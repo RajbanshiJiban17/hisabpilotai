@@ -19,6 +19,7 @@ from shared.db.models.core import ProviderCredential
 from shared.db.models.enums import ChannelType, DeliveryEventStatus, LanguageCode, SendMode
 from shared.security.audit import AuditService
 from shared.security.encryption import decrypt_secret, encrypt_secret
+from shared.security.ssrf import sanitize_header_value, validate_external_url, validate_smtp_host
 
 
 @dataclass(frozen=True)
@@ -200,10 +201,27 @@ class EmailSMTPAdapter:
                 retryable=False,
             )
 
+        try:
+            clean_host = validate_smtp_host(self.host)
+            clean_recipient = sanitize_header_value(request.recipient, field_name="recipient")
+            clean_subject = sanitize_header_value(
+                request.subject or "Payment Reminder", field_name="subject"
+            )
+            clean_from = sanitize_header_value(self.from_email, field_name="from_email")
+        except ValueError as err:
+            return ProviderSendResult(
+                provider_name=self.provider_name,
+                provider_reference=None,
+                delivery_status=DeliveryEventStatus.FAILED,
+                error_code="INVALID_SMTP_CONFIG_OR_HEADER",
+                error_message=str(err)[:300],
+                retryable=False,
+            )
+
         msg = EmailMessage()
-        msg["From"] = self.from_email
-        msg["To"] = request.recipient
-        msg["Subject"] = request.subject or "Payment Reminder"
+        msg["From"] = clean_from
+        msg["To"] = clean_recipient
+        msg["Subject"] = clean_subject
         msg_id = f"<hisabpilot-{request.idempotency_key[:24]}@hisabpilot.local>"
         msg["Message-ID"] = msg_id
         msg["X-Idempotency-Key"] = request.idempotency_key
@@ -211,12 +229,12 @@ class EmailSMTPAdapter:
 
         try:
             if self.port == 465:
-                with smtplib.SMTP_SSL(self.host, self.port, timeout=15) as server:
+                with smtplib.SMTP_SSL(clean_host, self.port, timeout=15) as server:
                     if self.username and self.password:
                         server.login(self.username, self.password)
                     server.send_message(msg)
             else:
-                with smtplib.SMTP(self.host, self.port, timeout=15) as server:
+                with smtplib.SMTP(clean_host, self.port, timeout=15) as server:
                     if self.use_tls:
                         server.starttls()
                     if self.username and self.password:
@@ -288,6 +306,20 @@ class _HTTPWebhookGatewayAdapter:
                 retryable=False,
             )
 
+        try:
+            safe_url = validate_external_url(
+                self.endpoint_url, require_https=(get_settings().app_env == "production")
+            )
+        except ValueError as err:
+            return ProviderSendResult(
+                provider_name=self.provider_name,
+                provider_reference=None,
+                delivery_status=DeliveryEventStatus.FAILED,
+                error_code="SSRF_BLOCKED_ENDPOINT",
+                error_message=str(err)[:300],
+                retryable=False,
+            )
+
         payload = {
             "to": request.recipient,
             "sender_id": self.sender_id,
@@ -302,8 +334,8 @@ class _HTTPWebhookGatewayAdapter:
             "Content-Type": "application/json",
         }
         try:
-            with httpx.Client(timeout=15.0) as client:
-                resp = client.post(self.endpoint_url, headers=headers, json=payload)
+            with httpx.Client(timeout=15.0, follow_redirects=False) as client:
+                resp = client.post(safe_url, headers=headers, json=payload)
             if resp.status_code >= 500 or resp.status_code == 429:
                 return ProviderSendResult(
                     provider_name=self.provider_name,
@@ -485,6 +517,13 @@ def upsert_provider_credential(
     """Encrypt and store channel provider credentials cleanly without exposing secrets in audit."""
     if channel == ChannelType.NONE:
         raise ValueError("Cannot configure credentials for channel 'none'")
+    if "endpoint_url" in public_config and str(public_config["endpoint_url"]).strip():
+        validate_external_url(
+            str(public_config["endpoint_url"]),
+            require_https=(get_settings().app_env == "production"),
+        )
+    if "host" in public_config and str(public_config["host"]).strip():
+        validate_smtp_host(str(public_config["host"]))
     existing = db.execute(
         select(ProviderCredential).where(
             ProviderCredential.company_id == company_id,

@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from shared.config import get_settings
 from shared.db.models.core import Company, SystemSetting, User
 from shared.db.session import get_db
 from shared.security.audit import AuditService
@@ -72,9 +73,17 @@ def get_current_user(
 
 
 def require_csrf(request: Request) -> None:
-    """Enforce double-submit CSRF verification on state-changing requests."""
+    """Enforce Origin allowlist (when present) and double-submit CSRF verification."""
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return
+    origin = request.headers.get("origin")
+    if origin:
+        allowed = {o.rstrip("/").lower() for o in get_settings().cors_origin_list}
+        if origin.rstrip("/").lower() not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cross-origin state-changing request rejected",
+            )
     cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
     header_token = request.headers.get(CSRF_HEADER_NAME)
     if not verify_csrf_token(cookie_token, header_token):

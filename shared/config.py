@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -96,6 +96,29 @@ class Settings(BaseSettings):
     @classmethod
     def validate_cors(cls, value: str) -> str:
         return value.strip()
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> Settings:
+        if self.app_env == "production":
+            insecure_markers = (
+                "dev-only-",
+                "CHANGE_ME",
+                "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+            )
+            for field_name in (
+                "jwt_secret_key",
+                "csrf_secret_key",
+                "webhook_hmac_secret",
+                "credential_encryption_key",
+            ):
+                val = str(getattr(self, field_name))
+                if any(marker in val for marker in insecure_markers):
+                    raise ValueError(
+                        f"Production deployment rejected insecure default for {field_name}"
+                    )
+            if not self.cookie_secure:
+                raise ValueError("COOKIE_SECURE must be true in production")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

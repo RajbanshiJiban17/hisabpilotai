@@ -23,7 +23,11 @@ from services.imports.mappings import (
     preview_mapping_validation,
 )
 from services.imports.processor import process_import_job, register_import_upload
-from services.imports.security import ImportSecurityError, validate_and_store_upload
+from services.imports.security import (
+    MAX_IMPORT_BYTES,
+    ImportSecurityError,
+    validate_and_store_upload,
+)
 from shared.db.models.core import SystemSetting, User
 from shared.db.models.enums import DatasetType
 from shared.db.models.receivables import ColumnMapping, ImportJob
@@ -48,6 +52,24 @@ router = APIRouter(prefix="/api/v1/imports", tags=["imports"])
 
 def _upload_dir() -> Path:
     return Path(os.environ.get("IMPORT_UPLOAD_DIR", "./exports/incoming"))
+
+
+async def _read_upload_bounded(file: UploadFile, max_bytes: int = MAX_IMPORT_BYTES) -> bytes:
+    """Stream UploadFile in 1 MiB chunks so oversized payloads abort before OOM."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Uploaded file exceeds {max_bytes // (1024 * 1024)} MB limit",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 @router.get("/freshness", response_model=FreshnessStatusOut)
@@ -151,7 +173,7 @@ async def preview_column_mapping(
     file: Annotated[UploadFile, File()],
     mapping_json: Annotated[str | None, Form()] = None,
 ) -> MappingPreviewOut:
-    content = await file.read()
+    content = await _read_upload_bounded(file)
     filename = file.filename or "preview.csv"
 
     if mapping_json:
@@ -237,7 +259,7 @@ async def upload_import_file(
     file: Annotated[UploadFile, File()],
     auto_process: Annotated[bool, Form()] = True,
 ) -> ImportUploadResponse:
-    content = await file.read()
+    content = await _read_upload_bounded(file)
     filename = file.filename or "export.csv"
     try:
         reg = register_import_upload(
@@ -352,7 +374,7 @@ async def agent_upload_export(
     dataset_type: Annotated[DatasetType, Form()],
     file: Annotated[UploadFile, File()],
 ) -> ImportUploadResponse:
-    content = await file.read()
+    content = await _read_upload_bounded(file)
     filename = file.filename or "agent_export.csv"
     try:
         reg = register_import_upload(

@@ -14,6 +14,9 @@ from shared.schemas.messaging import WebhookEventPayload, WebhookProcessResponse
 router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 
 
+MAX_WEBHOOK_BYTES = 1024 * 1024  # 1 MiB
+
+
 @router.post("/{provider_name}/delivery", response_model=WebhookProcessResponse)
 async def handle_delivery_webhook(
     provider_name: str,
@@ -23,6 +26,11 @@ async def handle_delivery_webhook(
     x_hub_signature_256: Annotated[str | None, Header(alias="X-Hub-Signature-256")] = None,
 ) -> WebhookProcessResponse:
     raw_body = await request.body()
+    if len(raw_body) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Webhook payload exceeds 1 MiB limit",
+        )
     try:
         payload = WebhookEventPayload.model_validate_json(raw_body)
     except Exception as err:
