@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from apps.api.middleware.security import RequestIDMiddleware, SecurityHeadersMiddleware
 from apps.api.routers import (
     approvals,
+    assistant,
     audit,
     auth,
     companies,
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(policies.router)
     app.include_router(notifications.router)
     app.include_router(approvals.router)
+    app.include_router(assistant.router)
     app.include_router(webhooks.router)
 
     @app.exception_handler(OverflowError)

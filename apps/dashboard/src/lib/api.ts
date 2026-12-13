@@ -974,6 +974,87 @@ export interface AdminOverviewRecord {
   checklist: GoLiveChecklistItemRecord[];
 }
 
+export interface DiagnosticBlockerRecord {
+  code: string;
+  severity: string;
+  title_en: string;
+  title_ne: string;
+  detail_en: string;
+  detail_ne: string;
+}
+
+export interface MessagingDiagnosisRecord {
+  company_id: number;
+  env_send_mode: SendMode;
+  company_send_mode: SendMode;
+  effective_send_mode: SendMode;
+  go_live_approved: boolean;
+  queue_paused: boolean;
+  is_data_stale: boolean;
+  is_quiet_hours_now: boolean;
+  timezone: string;
+  local_time_str: string;
+  configured_channels: string[];
+  counts_by_status: Record<string, number>;
+  blockers: DiagnosticBlockerRecord[];
+  can_send_sandbox: boolean;
+  can_send_live: boolean;
+}
+
+export interface TestSendResultRecord {
+  channel: string;
+  recipient: string;
+  mode_used: SendMode;
+  provider_name: string;
+  delivery_status: string;
+  provider_reference: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  sent_at: string;
+}
+
+export interface ChatbotCardRow {
+  title: string;
+  subtitle?: string | null;
+  amount_npr?: string | null;
+  badge?: string | null;
+  badge_tone: "neutral" | "good" | "warn" | "danger";
+  href?: string | null;
+  party_id?: number | null;
+  meta: Record<string, unknown>;
+}
+
+export interface ChatbotActionSuggestion {
+  action_id: "resume_and_run_queue" | "queue_party_reminder" | "open_link";
+  label: string;
+  description: string;
+  href?: string | null;
+  party_id?: number | null;
+  requires_permission?: string | null;
+  allowed_for_user: boolean;
+}
+
+export interface ChatbotQueryResponse {
+  intent: string;
+  language: "en" | "ne";
+  reply: string;
+  facts_used: Record<string, unknown>;
+  cards: ChatbotCardRow[];
+  recommended_actions: ChatbotActionSuggestion[];
+  quick_prompts: string[];
+  active_party_id: number | null;
+  grounded: boolean;
+  generated_at: string;
+}
+
+export interface ChatbotActionResponse {
+  action_id: string;
+  ok: boolean;
+  summary: string;
+  details: Record<string, unknown>;
+  executed_at: string;
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const parts = document.cookie.split("; ");

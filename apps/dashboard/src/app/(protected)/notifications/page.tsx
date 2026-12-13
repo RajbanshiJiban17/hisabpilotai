@@ -11,6 +11,7 @@ import {
   type EnqueueNotificationsResult,
   type GlobalDncOverviewRecord,
   type MessageTemplateRecord,
+  type MessagingDiagnosisRecord,
   type NotificationDetailRecord,
   type NotificationRecord,
   type ProcessQueueResult,
@@ -18,6 +19,7 @@ import {
   type QueueStatusRecord,
   type SandboxInboxItemRecord,
   type TemplatePreviewResult,
+  type TestSendResultRecord,
 } from "@/lib/api";
 import {
   formatChannel,
@@ -88,7 +90,16 @@ export default function NotificationsPage() {
   const [provHost, setProvHost] = useState("");
   const [provPort, setProvPort] = useState("587");
   const [provFrom, setProvFrom] = useState("");
+  const [provUsername, setProvUsername] = useState("");
   const [provSecret, setProvSecret] = useState("");
+
+  const [testChannel, setTestChannel] = useState<"email" | "whatsapp" | "sms">("email");
+  const [testRecipient, setTestRecipient] = useState("");
+  const [testBody, setTestBody] = useState(
+    "Namaste! This is a verified live test reminder from HisabPilot AI.",
+  );
+  const [testLive, setTestLive] = useState(true);
+  const [testResult, setTestResult] = useState<TestSendResultRecord | null>(null);
 
   const { data: auth } = useQuery<AuthStatus>({
     queryKey: ["auth", "me"],
@@ -145,6 +156,11 @@ export default function NotificationsPage() {
   const { data: queueStatus } = useQuery<QueueStatusRecord>({
     queryKey: ["notifications", "queue-status"],
     queryFn: () => apiFetch<QueueStatusRecord>("/notifications/queue-status"),
+  });
+
+  const diagQuery = useQuery<MessagingDiagnosisRecord>({
+    queryKey: ["notifications", "diagnose"],
+    queryFn: () => apiFetch<MessagingDiagnosisRecord>("/notifications/diagnose"),
   });
 
   const notifQuery = useQuery<NotificationRecord[]>({
@@ -329,8 +345,19 @@ export default function NotificationsPage() {
           is_active: true,
           public_config:
             provChannel === "email"
-              ? { host: provHost, port: Number(provPort) || 587, from_email: provFrom, use_tls: true }
-              : { endpoint_url: provHost, sender_id: provFrom },
+              ? {
+                  host: provHost,
+                  port: Number(provPort) || 587,
+                  from_email: provFrom,
+                  username: provUsername || provFrom,
+                  use_tls: true,
+                }
+              : {
+                  endpoint_url: provHost,
+                  sender_id: provFrom,
+                  phone_number_id: provFrom,
+                  account_sid: provUsername,
+                },
           secret_config: provSecret ? { api_token: provSecret, password: provSecret } : {},
         }),
       }),
@@ -342,6 +369,31 @@ export default function NotificationsPage() {
     },
     onError: (e: Error) => {
       setBannerErr(e instanceof ApiError ? e.message : "Failed to save provider config");
+    },
+  });
+
+  const testSendMut = useMutation({
+    mutationFn: () =>
+      apiFetch<TestSendResultRecord>("/notifications/test-send", {
+        method: "POST",
+        body: JSON.stringify({
+          channel: testChannel,
+          recipient: testRecipient,
+          message: testBody,
+          use_live_provider: testLive,
+        }),
+      }),
+    onSuccess: (res) => {
+      setBannerErr(null);
+      setTestResult(res);
+      setBannerMsg(
+        `Test ${res.channel.toUpperCase()} (${res.provider_name}) status: ${res.delivery_status.toUpperCase()}` +
+          (res.provider_reference ? ` · Ref: ${res.provider_reference}` : ""),
+      );
+      invalidateAll();
+    },
+    onError: (e: Error) => {
+      setBannerErr(e instanceof ApiError ? e.message : "Test send failed");
     },
   });
 
@@ -468,6 +520,26 @@ export default function NotificationsPage() {
           tone="warning"
         />
       </section>
+
+      {(diagQuery.data?.blockers.length ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs">
+          <div className="space-y-0.5">
+            <div className="font-semibold text-foreground">
+              Delivery Check ({diagQuery.data?.blockers.length} item(s) blocking live sends):
+            </div>
+            <div className="text-muted-foreground">
+              {diagQuery.data?.blockers.map((b) => b.title_en).join(" · ")}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("channels")}
+            className="rounded-md border border-border bg-card px-2.5 py-1 font-semibold hover:border-primary hover:text-primary"
+          >
+            Inspect &amp; Test Channels
+          </button>
+        </div>
+      )}
 
       <div className="inline-flex flex-wrap rounded-md border border-border bg-surface-subtle p-1">
         {(
@@ -1058,36 +1130,38 @@ export default function NotificationsPage() {
       )}
 
       {activeTab === "channels" && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
-            <h2 className="text-sm font-semibold">AI Feature Flag &amp; Rate Limits</h2>
-            <div className="space-y-1.5">
-              <div>
-                <span className="text-muted-foreground">Global AI Feature Flag:</span>{" "}
-                <span className="font-medium">
-                  {queueStatus?.ai_enabled_global ? "Enabled" : "Disabled (Fixed Templates Only)"}
-                </span>
+            <h2 className="text-sm font-semibold">Live Delivery Diagnostics &amp; Blockers</h2>
+            <p className="text-muted-foreground">
+              Current time: {diagQuery.data?.local_time_str ?? "—"} ({diagQuery.data?.timezone ?? "Asia/Kathmandu"}) · Mode:{" "}
+              <span className="font-semibold uppercase text-foreground">
+                {diagQuery.data?.effective_send_mode ?? "dry_run"}
+              </span>
+            </p>
+            {(diagQuery.data?.blockers ?? []).length === 0 ? (
+              <div className="rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-emerald-700 dark:text-emerald-300">
+                All checks passed — queue is ready for message delivery.
               </div>
-              <div>
-                <span className="text-muted-foreground">Go-Live Approval:</span>{" "}
-                <span className="font-medium">
-                  {queueStatus?.go_live_approved ? "Approved" : "Pending (Sandbox/Dry-Run Enforced)"}
-                </span>
+            ) : (
+              <div className="space-y-2">
+                {(diagQuery.data?.blockers ?? []).map((b) => (
+                  <div
+                    key={b.code}
+                    className="rounded border border-amber-500/30 bg-amber-500/10 p-2.5"
+                  >
+                    <div className="font-semibold text-foreground">{b.title_en}</div>
+                    <div className="text-[11px] text-muted-foreground">{b.detail_en}</div>
+                    <div className="mt-0.5 text-[11px] text-foreground/80">{b.detail_ne}</div>
+                  </div>
+                ))}
               </div>
-              <div>
-                <span className="text-muted-foreground">Rate Limits (per min):</span>{" "}
-                <span>
-                  WhatsApp {queueStatus?.rate_limits_per_minute.whatsapp ?? 30} · SMS{" "}
-                  {queueStatus?.rate_limits_per_minute.sms ?? 60} · Email{" "}
-                  {queueStatus?.rate_limits_per_minute.email ?? 120}
-                </span>
-              </div>
-            </div>
+            )}
 
             <h3 className="pt-2 text-xs font-semibold">Configured Channel Providers</h3>
             {(providersQuery.data ?? []).length === 0 ? (
               <p className="text-muted-foreground">
-                No external credentials saved yet. Mock Sandbox and Dry-Run require zero setup.
+                No external credentials saved yet. Configure Gmail/SES SMTP, Meta WhatsApp Cloud API, or SparrowSMS/AakashSMS on the right to send real external messages.
               </p>
             ) : (
               <div className="space-y-2">
@@ -1105,79 +1179,194 @@ export default function NotificationsPage() {
             )}
           </div>
 
-          {canManage && (
-            <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
-              <h2 className="text-sm font-semibold">Configure Channel Provider (Encrypted)</h2>
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={provChannel}
-                  onChange={(e) => {
-                    const ch = e.target.value;
-                    setProvChannel(ch);
-                    setProvName(
-                      ch === "email"
-                        ? "smtp_email"
-                        : ch === "sms"
-                          ? "sms_gateway"
-                          : "whatsapp_business",
-                    );
-                  }}
-                  className="rounded border border-border bg-background px-2 py-1.5"
-                >
-                  <option value="email">Email (SMTP / SES)</option>
-                  <option value="sms">SMS Gateway</option>
-                  <option value="whatsapp">WhatsApp Business</option>
-                </select>
+          <div className="space-y-4">
+            {canManage && (
+              <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
+                <h2 className="text-sm font-semibold">Configure Real Channel Provider (Encrypted)</h2>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={provChannel}
+                    onChange={(e) => {
+                      const ch = e.target.value;
+                      setProvChannel(ch);
+                      setProvName(
+                        ch === "email"
+                          ? "smtp_email"
+                          : ch === "sms"
+                            ? "sparrow_sms"
+                            : "meta_whatsapp",
+                      );
+                    }}
+                    className="rounded border border-border bg-background px-2 py-1.5"
+                  >
+                    <option value="email">Email (SMTP / Gmail / SES)</option>
+                    <option value="whatsapp">WhatsApp Business (Meta Cloud / BSP)</option>
+                    <option value="sms">SMS Gateway (Sparrow / Aakash / Twilio)</option>
+                  </select>
+                  <select
+                    value={provName}
+                    onChange={(e) => setProvName(e.target.value)}
+                    className="rounded border border-border bg-background px-2 py-1.5"
+                  >
+                    {provChannel === "email" && <option value="smtp_email">smtp_email (SMTP / STARTTLS)</option>}
+                    {provChannel === "whatsapp" && (
+                      <>
+                        <option value="meta_whatsapp">meta_whatsapp (Meta Cloud API)</option>
+                        <option value="twilio_whatsapp">twilio_whatsapp (Twilio)</option>
+                        <option value="whatsapp_business">whatsapp_business (Generic JSON)</option>
+                      </>
+                    )}
+                    {provChannel === "sms" && (
+                      <>
+                        <option value="sparrow_sms">sparrow_sms (Nepal v2)</option>
+                        <option value="aakash_sms">aakash_sms (Nepal)</option>
+                        <option value="twilio_sms">twilio_sms (Twilio)</option>
+                        <option value="sms_gateway">sms_gateway (Generic JSON)</option>
+                      </>
+                    )}
+                  </select>
+                </div>
                 <input
                   type="text"
-                  value={provName}
-                  onChange={(e) => setProvName(e.target.value)}
-                  placeholder="Provider name"
-                  className="rounded border border-border bg-background px-2 py-1.5"
+                  value={provHost}
+                  onChange={(e) => setProvHost(e.target.value)}
+                  placeholder={
+                    provChannel === "email"
+                      ? "SMTP Host (e.g. smtp.gmail.com or email-smtp.ap-south-1.amazonaws.com)"
+                      : provName === "meta_whatsapp"
+                        ? "https://graph.facebook.com/v21.0/<PHONE_NUMBER_ID>/messages"
+                        : provName === "sparrow_sms"
+                          ? "https://api.sparrowsms.com/v2/sms/"
+                          : "Gateway Endpoint URL (https://...)"
+                  }
+                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
                 />
-              </div>
-              <input
-                type="text"
-                value={provHost}
-                onChange={(e) => setProvHost(e.target.value)}
-                placeholder={provChannel === "email" ? "SMTP Host (e.g. email-smtp.ap-south-1.amazonaws.com)" : "Gateway Endpoint URL"}
-                className="w-full rounded border border-border bg-background px-2.5 py-1.5"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  value={provFrom}
-                  onChange={(e) => setProvFrom(e.target.value)}
-                  placeholder={provChannel === "email" ? "From Email" : "Sender ID / Phone Number ID"}
-                  className="rounded border border-border bg-background px-2 py-1.5"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={provFrom}
+                    onChange={(e) => setProvFrom(e.target.value)}
+                    placeholder={
+                      provChannel === "email"
+                        ? "From Email (e.g. accounts@company.com)"
+                        : "Sender ID / Phone Number ID"
+                    }
+                    className="rounded border border-border bg-background px-2 py-1.5"
+                  />
+                  {provChannel === "email" ? (
+                    <input
+                      type="text"
+                      value={provPort}
+                      onChange={(e) => setProvPort(e.target.value)}
+                      placeholder="SMTP Port (587)"
+                      className="rounded border border-border bg-background px-2 py-1.5"
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      value={provUsername}
+                      onChange={(e) => setProvUsername(e.target.value)}
+                      placeholder="Account SID (Twilio only, optional)"
+                      className="rounded border border-border bg-background px-2 py-1.5"
+                    />
+                  )}
+                </div>
                 {provChannel === "email" && (
                   <input
                     type="text"
-                    value={provPort}
-                    onChange={(e) => setProvPort(e.target.value)}
-                    placeholder="SMTP Port (587)"
-                    className="rounded border border-border bg-background px-2 py-1.5"
+                    value={provUsername}
+                    onChange={(e) => setProvUsername(e.target.value)}
+                    placeholder="SMTP Username (defaults to From Email; set IAM key for SES)"
+                    className="w-full rounded border border-border bg-background px-2.5 py-1.5"
                   />
                 )}
+                <input
+                  type="password"
+                  value={provSecret}
+                  onChange={(e) => setProvSecret(e.target.value)}
+                  placeholder="API Token / App Password / Auth Token (encrypted with Fernet)"
+                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                />
+                <button
+                  type="button"
+                  onClick={() => saveProviderMut.mutate()}
+                  disabled={saveProviderMut.isPending}
+                  className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90"
+                >
+                  {saveProviderMut.isPending ? "Encrypting & Saving..." : "Save Provider Settings"}
+                </button>
               </div>
-              <input
-                type="password"
-                value={provSecret}
-                onChange={(e) => setProvSecret(e.target.value)}
-                placeholder="API Token / SMTP Password (encrypted with Fernet)"
-                className="w-full rounded border border-border bg-background px-2.5 py-1.5"
-              />
-              <button
-                type="button"
-                onClick={() => saveProviderMut.mutate()}
-                disabled={saveProviderMut.isPending}
-                className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90"
-              >
-                {saveProviderMut.isPending ? "Encrypting & Saving..." : "Save Provider Settings"}
-              </button>
-            </div>
-          )}
+            )}
+
+            {canTrigger && (
+              <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
+                <h2 className="text-sm font-semibold">Send Direct Test Message (Real or Sandbox)</h2>
+                <p className="text-muted-foreground">
+                  Test your Email / WhatsApp / SMS setup to your own address or phone number before Go-Live.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={testChannel}
+                    onChange={(e) => setTestChannel(e.target.value as "email" | "whatsapp" | "sms")}
+                    className="rounded border border-border bg-background px-2 py-1.5"
+                  >
+                    <option value="email">Email (SMTP)</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="sms">SMS</option>
+                  </select>
+                  <label className="flex items-center gap-2 rounded border border-border bg-background px-2.5 py-1.5">
+                    <input
+                      type="checkbox"
+                      checked={testLive}
+                      onChange={(e) => setTestLive(e.target.checked)}
+                    />
+                    <span>Use Live Provider</span>
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  value={testRecipient}
+                  onChange={(e) => setTestRecipient(e.target.value)}
+                  placeholder={
+                    testChannel === "email" ? "yourname@gmail.com" : "+97798XXXXXXXX"
+                  }
+                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                />
+                <textarea
+                  rows={2}
+                  value={testBody}
+                  onChange={(e) => setTestBody(e.target.value)}
+                  className="w-full rounded border border-border bg-background px-2.5 py-1.5"
+                />
+                <button
+                  type="button"
+                  onClick={() => testSendMut.mutate()}
+                  disabled={testSendMut.isPending || !testRecipient.trim()}
+                  className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                >
+                  {testSendMut.isPending ? "Sending..." : "Send Test Message"}
+                </button>
+                {testResult && (
+                  <div className="rounded border border-border bg-surface-subtle p-2.5 text-[11px]">
+                    <div>
+                      <strong>Provider:</strong> {testResult.provider_name} ·{" "}
+                      <strong>Status:</strong> {testResult.delivery_status.toUpperCase()}
+                    </div>
+                    {testResult.provider_reference && (
+                      <div>
+                        <strong>Reference:</strong> {testResult.provider_reference}
+                      </div>
+                    )}
+                    {testResult.error_message && (
+                      <div className="text-rose-600 dark:text-rose-400">
+                        <strong>Error ({testResult.error_code}):</strong> {testResult.error_message}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

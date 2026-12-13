@@ -219,3 +219,54 @@ class WebhookProcessResponse(APIModel):
     notification_id: int | None
     delivery_status: DeliveryEventStatus | None
     notification_status: NotificationStatus | None
+
+
+class DiagnosticBlockerOut(APIModel):
+    code: str
+    severity: str
+    title_en: str
+    title_ne: str
+    detail_en: str
+    detail_ne: str
+
+
+class MessagingDiagnosisOut(APIModel):
+    company_id: int
+    env_send_mode: SendMode
+    company_send_mode: SendMode
+    effective_send_mode: SendMode
+    go_live_approved: bool
+    queue_paused: bool
+    is_data_stale: bool
+    is_quiet_hours_now: bool
+    timezone: str
+    local_time_str: str
+    configured_channels: list[str]
+    counts_by_status: dict[str, int]
+    blockers: list[DiagnosticBlockerOut]
+    can_send_sandbox: bool
+    can_send_live: bool
+
+
+class TestSendRequest(APIModel):
+    channel: ChannelType
+    recipient: str = Field(min_length=3, max_length=255)
+    message: str = Field(
+        default="HisabPilot AI test delivery: your reminder channel configuration is working.",
+        min_length=5,
+        max_length=1500,
+    )
+    subject: str | None = Field(default="HisabPilot AI Test Message", max_length=200)
+    use_live_provider: bool = True
+
+
+class TestSendResult(APIModel):
+    channel: ChannelType
+    recipient: str
+    mode_used: SendMode
+    provider_name: str
+    delivery_status: DeliveryEventStatus
+    provider_reference: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    sent_at: datetime

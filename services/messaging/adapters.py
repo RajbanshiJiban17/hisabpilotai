@@ -281,11 +281,105 @@ class _HTTPWebhookGatewayAdapter:
         endpoint_url: str = "",
         api_token: str = "",
         sender_id: str = "",
+        account_sid: str = "",
     ) -> None:
         self.provider_name = provider_name
         self.endpoint_url = endpoint_url.strip()
         self.api_token = api_token
-        self.sender_id = sender_id
+        self.sender_id = sender_id.strip()
+        self.account_sid = account_sid.strip()
+
+    @staticmethod
+    def _nepal_local_digits(recipient: str) -> str:
+        digits = "".join(ch for ch in recipient if ch.isdigit())
+        if digits.startswith("977") and len(digits) == 13:
+            return digits[3:]
+        return digits
+
+    def _build_provider_request(
+        self, request: ProviderSendRequest
+    ) -> tuple[
+        dict[str, str], dict[str, Any] | None, dict[str, str] | None, tuple[str, str] | None
+    ]:
+        pname = self.provider_name.strip().lower()
+        clean_recipient = sanitize_header_value(request.recipient, field_name="recipient")
+        if pname in {"meta_whatsapp", "whatsapp_cloud"}:
+            digits = "".join(ch for ch in clean_recipient if ch.isdigit())
+            return (
+                {
+                    "Authorization": f"Bearer {self.api_token}",
+                    "Content-Type": "application/json",
+                },
+                {
+                    "messaging_product": "whatsapp",
+                    "recipient_type": "individual",
+                    "to": digits or clean_recipient,
+                    "type": "text",
+                    "text": {"preview_url": False, "body": request.body},
+                },
+                None,
+                None,
+            )
+        if pname == "sparrow_sms":
+            return (
+                {"Content-Type": "application/json"},
+                {
+                    "token": self.api_token,
+                    "from": self.sender_id or "TheAlert",
+                    "to": self._nepal_local_digits(clean_recipient),
+                    "text": request.body,
+                },
+                None,
+                None,
+            )
+        if pname == "aakash_sms":
+            return (
+                {"Content-Type": "application/json"},
+                {
+                    "auth_token": self.api_token,
+                    "to": self._nepal_local_digits(clean_recipient),
+                    "text": request.body,
+                },
+                None,
+                None,
+            )
+        if pname in {"twilio_sms", "twilio_whatsapp"}:
+            to_val = (
+                f"whatsapp:{clean_recipient}"
+                if pname == "twilio_whatsapp" and not clean_recipient.startswith("whatsapp:")
+                else clean_recipient
+            )
+            from_val = (
+                f"whatsapp:{self.sender_id}"
+                if pname == "twilio_whatsapp"
+                and self.sender_id
+                and not self.sender_id.startswith("whatsapp:")
+                else self.sender_id
+            )
+            sid = self.account_sid or self.sender_id
+            return (
+                {},
+                None,
+                {"To": to_val, "From": from_val, "Body": request.body},
+                (sid, self.api_token),
+            )
+        return (
+            {
+                "Authorization": f"Bearer {self.api_token}",
+                "Idempotency-Key": request.idempotency_key,
+                "Content-Type": "application/json",
+            },
+            {
+                "to": clean_recipient,
+                "sender_id": self.sender_id,
+                "channel": request.channel.value,
+                "language": request.language.value,
+                "body": request.body,
+                "idempotency_key": request.idempotency_key,
+            },
+            None,
+            None,
+        )
 
     def send(
         self,
@@ -310,6 +404,7 @@ class _HTTPWebhookGatewayAdapter:
             safe_url = validate_external_url(
                 self.endpoint_url, require_https=(get_settings().app_env == "production")
             )
+            headers, json_payload, form_payload, basic_auth = self._build_provider_request(request)
         except ValueError as err:
             return ProviderSendResult(
                 provider_name=self.provider_name,
@@ -320,22 +415,16 @@ class _HTTPWebhookGatewayAdapter:
                 retryable=False,
             )
 
-        payload = {
-            "to": request.recipient,
-            "sender_id": self.sender_id,
-            "channel": request.channel.value,
-            "language": request.language.value,
-            "body": request.body,
-            "idempotency_key": request.idempotency_key,
-        }
-        headers = {
-            "Authorization": f"Bearer {self.api_token}",
-            "Idempotency-Key": request.idempotency_key,
-            "Content-Type": "application/json",
-        }
         try:
             with httpx.Client(timeout=15.0, follow_redirects=False) as client:
-                resp = client.post(safe_url, headers=headers, json=payload)
+                if form_payload is not None and basic_auth is not None:
+                    resp = client.post(
+                        safe_url, headers=headers, data=form_payload, auth=basic_auth
+                    )
+                elif form_payload is not None:
+                    resp = client.post(safe_url, headers=headers, data=form_payload)
+                else:
+                    resp = client.post(safe_url, headers=headers, json=json_payload)
             if resp.status_code >= 500 or resp.status_code == 429:
                 return ProviderSendResult(
                     provider_name=self.provider_name,
@@ -355,7 +444,21 @@ class _HTTPWebhookGatewayAdapter:
                     retryable=False,
                 )
             data = resp.json() if resp.content else {}
-            ref = str(data.get("message_id") or data.get("id") or request.idempotency_key[:16])
+            messages_list = data.get("messages") if isinstance(data, dict) else None
+            meta_msg_id = (
+                messages_list[0].get("id")
+                if isinstance(messages_list, list)
+                and messages_list
+                and isinstance(messages_list[0], dict)
+                else None
+            )
+            ref = str(
+                meta_msg_id
+                or data.get("sid")
+                or data.get("message_id")
+                or data.get("id")
+                or request.idempotency_key[:16]
+            )
             status_norm = normalize_provider_status(str(data.get("status", "sent")))
             if status_norm == DeliveryEventStatus.DELIVERED:
                 # Synchronous send responses never assert delivery without webhook confirmation
@@ -387,7 +490,7 @@ class _HTTPWebhookGatewayAdapter:
 
 
 class SMSGatewayAdapter(_HTTPWebhookGatewayAdapter):
-    """SMS gateway adapter (SparrowSMS / AakashSMS / Twilio-compatible)."""
+    """SMS gateway adapter (SparrowSMS / AakashSMS / Twilio / HTTP webhook)."""
 
     def __init__(
         self,
@@ -395,17 +498,20 @@ class SMSGatewayAdapter(_HTTPWebhookGatewayAdapter):
         endpoint_url: str = "",
         api_token: str = "",
         sender_id: str = "HisabPilot",
+        provider_name: str = "sms_gateway",
+        account_sid: str = "",
     ) -> None:
         super().__init__(
-            provider_name="sms_gateway",
+            provider_name=provider_name,
             endpoint_url=endpoint_url,
             api_token=api_token,
             sender_id=sender_id,
+            account_sid=account_sid,
         )
 
 
 class WhatsAppBusinessAdapter(_HTTPWebhookGatewayAdapter):
-    """WhatsApp Business Cloud/BSP adapter."""
+    """WhatsApp Business Cloud API / BSP / Twilio adapter."""
 
     def __init__(
         self,
@@ -413,12 +519,15 @@ class WhatsAppBusinessAdapter(_HTTPWebhookGatewayAdapter):
         endpoint_url: str = "",
         api_token: str = "",
         sender_id: str = "",
+        provider_name: str = "whatsapp_business",
+        account_sid: str = "",
     ) -> None:
         super().__init__(
-            provider_name="whatsapp_business",
+            provider_name=provider_name,
             endpoint_url=endpoint_url,
             api_token=api_token,
             sender_id=sender_id,
+            account_sid=account_sid,
         )
 
 
@@ -461,7 +570,9 @@ def resolve_channel_adapter(
         return EmailSMTPAdapter(
             host=str(pub.get("host", "")),
             port=int(pub.get("port", 587) or 587),
-            username=str(pub.get("username", "")),
+            username=str(
+                pub.get("username") or (pub.get("from_email") if sec.get("password") else "")
+            ),
             password=str(sec.get("password", "")),
             use_tls=bool(pub.get("use_tls", True)),
             from_email=str(pub.get("from_email", "")),
@@ -471,12 +582,16 @@ def resolve_channel_adapter(
             endpoint_url=str(pub.get("endpoint_url", "")),
             api_token=str(sec.get("api_token", "")),
             sender_id=str(pub.get("sender_id", "HisabPilot")),
+            provider_name=cred.provider_name if cred else "sms_gateway",
+            account_sid=str(pub.get("account_sid", "")),
         )
     if channel == ChannelType.WHATSAPP:
         return WhatsAppBusinessAdapter(
             endpoint_url=str(pub.get("endpoint_url", "")),
             api_token=str(sec.get("api_token", "")),
-            sender_id=str(pub.get("phone_number_id", "")),
+            sender_id=str(pub.get("phone_number_id") or pub.get("sender_id") or ""),
+            provider_name=cred.provider_name if cred else "whatsapp_business",
+            account_sid=str(pub.get("account_sid", "")),
         )
     return MockProviderAdapter()
 

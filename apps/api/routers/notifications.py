@@ -15,6 +15,10 @@ from services.messaging.adapters import (
     summarize_provider_credentials,
     upsert_provider_credential,
 )
+from services.messaging.diagnostics import (
+    diagnose_messaging_pipeline,
+    send_direct_test_message,
+)
 from services.messaging.orchestrator import (
     cancel_queued_notification,
     enqueue_notifications_from_policy,
@@ -46,6 +50,7 @@ from shared.db.session import get_db
 from shared.schemas.messaging import (
     DeliveryEventOut,
     EnqueueNotificationsResponse,
+    MessagingDiagnosisOut,
     NotificationDetailOut,
     NotificationOut,
     ProcessQueueResponse,
@@ -57,6 +62,8 @@ from shared.schemas.messaging import (
     TemplateOut,
     TemplatePreviewRequest,
     TemplatePreviewResponse,
+    TestSendRequest,
+    TestSendResult,
 )
 from shared.security.rbac import Permission
 
@@ -185,6 +192,36 @@ def get_queue_status(
             "email": settings.email_rate_per_minute,
         },
     )
+
+
+@router.get("/diagnose", response_model=MessagingDiagnosisOut)
+def get_messaging_diagnosis(
+    current_user: Annotated[User, Depends(require_permission(Permission.NOTIFICATIONS_READ))],
+    db: Annotated[Session, Depends(get_db)],
+) -> MessagingDiagnosisOut:
+    return diagnose_messaging_pipeline(db, company_id=current_user.company_id)
+
+
+@router.post(
+    "/test-send",
+    response_model=TestSendResult,
+    dependencies=[Depends(require_csrf)],
+)
+def trigger_test_send(
+    payload: TestSendRequest,
+    current_user: Annotated[User, Depends(require_permission(Permission.NOTIFICATIONS_TRIGGER))],
+    db: Annotated[Session, Depends(get_db)],
+) -> TestSendResult:
+    try:
+        return send_direct_test_message(
+            db,
+            company_id=current_user.company_id,
+            payload=payload,
+            actor_user_id=current_user.id,
+            actor_role=current_user.role.value,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
 
 
 @router.get("/sandbox-inbox", response_model=list[SandboxInboxItemOut])

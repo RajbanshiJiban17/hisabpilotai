@@ -36,6 +36,7 @@ import {
 } from "@/lib/api";
 import { getNavItemsForRole, NAV_ITEMS, ROLE_LABELS, type NavKey } from "@/lib/rbac";
 import { HisabMark } from "./HisabMark";
+import { CopilotDrawer } from "./CopilotDrawer";
 import { ModeBanner } from "./ModeBanner";
 import { useTheme } from "./ThemeProvider";
 import { useAppLocale } from "./LocaleProvider";
@@ -72,7 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tCommon = useTranslations("common");
   const tApp = useTranslations("app");
   const { theme, toggleTheme } = useTheme();
-  const { toggleLocale } = useAppLocale();
+  const { locale, toggleLocale } = useAppLocale();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickFilter, setQuickFilter] = useState("");
@@ -443,6 +444,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
+      {data?.authenticated && <CopilotDrawer appLocale={locale} />}
     </div>
   );
 }

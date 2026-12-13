@@ -223,6 +223,7 @@ def enqueue_notifications_from_policy(
     ai_adapter: LLMAdapter | None = None,
     actor_user_id: int | None = None,
     actor_role: str = "system",
+    party_id_filter: int | None = None,
 ) -> EnqueueNotificationsResponse:
     """Evaluate active policy and idempotently enqueue consolidated/per-invoice notifications."""
     now_utc = as_of_utc or datetime.now(UTC)
@@ -241,7 +242,7 @@ def enqueue_notifications_from_policy(
         company_id=company_id,
         config=config,
         as_of_utc=now_utc,
-        party_id_filter=None,
+        party_id_filter=party_id_filter,
         limit=None,
     )
 
