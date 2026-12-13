@@ -64,17 +64,17 @@ function renderBoldSegments(line: string): React.ReactNode {
 
 function FormattedReply({ text }: { text: string }) {
   return (
-    <div className="space-y-1 text-xs leading-relaxed text-foreground/90">
+    <div className="space-y-0.5 text-[11px] leading-snug text-foreground/90">
       {text.split("\n").map((rawLine, idx) => {
         const line = rawLine.trimEnd();
         if (!line.trim()) {
-          return <div key={idx} className="h-1" />;
+          return <div key={idx} className="h-0.5" />;
         }
         if (line.startsWith("> ")) {
           return (
             <blockquote
               key={idx}
-              className="rounded border-l-2 border-primary bg-surface-subtle px-2.5 py-1.5 text-[11px] italic text-foreground"
+              className="rounded border-l-2 border-primary bg-surface-subtle px-2 py-1 text-[10.5px] italic text-foreground"
             >
               {renderBoldSegments(line.slice(2))}
             </blockquote>
@@ -212,81 +212,66 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open HisabPilot AI Copilot"
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-lg transition hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-ring"
+          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-foreground shadow-lg transition hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-ring"
         >
-          <Bot className="h-4 w-4" />
-          <span>{appLocale === "ne" ? "HisabPilot सहायक" : "HisabPilot Copilot"}</span>
-          <span className="hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] sm:inline">
-            Ctrl J
-          </span>
+          <Bot className="h-3.5 w-3.5" />
+          <span>{appLocale === "ne" ? "AI सहायक" : "AI Copilot"}</span>
         </button>
       )}
 
       {open && (
         <aside
-          className="fixed bottom-5 right-5 z-50 flex h-[470px] max-h-[78vh] w-[355px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+          className="fixed bottom-4 right-4 z-50 flex h-[375px] max-h-[68vh] w-[305px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
           aria-label="HisabPilot Grounded Receivables Copilot"
         >
-          <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                <Sparkles className="h-3.5 w-3.5" />
+          <div className="flex items-center justify-between border-b border-border bg-surface-subtle/50 px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/15 text-primary">
+                <Sparkles className="h-3 w-3" />
               </div>
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                  <span>HisabPilot Copilot</span>
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:text-emerald-300">
-                    <ShieldCheck className="h-2.5 w-2.5" />
-                    DB Grounded
-                  </span>
-                </div>
-                <p className="text-[10px] text-muted-foreground">
-                  Zero-hallucination · EN / नेपाली
-                </p>
-              </div>
+              <span className="text-xs font-bold text-foreground">HisabPilot AI</span>
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:text-emerald-300">
+                <ShieldCheck className="h-2.5 w-2.5" />
+                Live DB
+              </span>
             </div>
             <div className="flex items-center gap-1">
               <select
                 aria-label="Copilot reply language"
                 value={chatLang}
                 onChange={(e) => setChatLang(e.target.value as "auto" | "en" | "ne")}
-                className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium"
+                className="rounded border border-border bg-background px-1 py-0.5 text-[10px] font-medium"
               >
                 <option value="auto">Auto</option>
-                <option value="ne">नेपाली</option>
+                <option value="ne">ने</option>
                 <option value="en">EN</option>
               </select>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close Copilot"
-                className="rounded p-1 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                className="rounded p-0.5 text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+            <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
               {messages.length === 0 && (
-                <div className="space-y-3 rounded-lg border border-border bg-surface-subtle/60 p-3.5">
-                  <div className="text-xs font-semibold text-foreground">
+                <div className="space-y-2 rounded-lg border border-border bg-surface-subtle/50 p-2.5">
+                  <div className="text-[11px] font-medium text-foreground">
                     {displayLang === "ne"
-                      ? "नमस्ते! म तपाईँको वास्तविक खाता (MySQL Ledger) बाट तुरुन्त हिसाब र सुझाव दिन्छु:"
-                      : "Ask anything about live customer dues, collection priorities, or message delivery:"}
+                      ? "नमस्ते! हिसाब, due वा म्यासेज स्थिति सोध्नुहोस्:"
+                      : "Ask about dues, collections, or messages:"}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    {displayLang === "ne"
-                      ? "कुनै अनुमान वा काल्पनिक अंक हुँदैन — हरेक उत्तर प्रत्यक्ष बिल, भुक्तानी र नीति जाँचमा आधारित हुन्छ।"
-                      : "Every balance, overdue count, and diagnostic comes straight from live ledger records with zero fabricated numbers."}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-1">
                     {starterPrompts.map((p) => (
                       <button
                         key={p}
                         type="button"
                         onClick={() => submitQuestion(p)}
-                        className="rounded-full border border-border bg-card px-2.5 py-1 text-left text-[11px] font-medium text-foreground hover:border-primary hover:text-primary"
+                        className="rounded-full border border-border bg-card px-2 py-0.5 text-left text-[10px] font-medium text-foreground hover:border-primary hover:text-primary"
                       >
                         {p}
                       </button>
@@ -298,14 +283,14 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
               {messages.map((m) => (
                 <div
                   key={m.id}
-                  className={`flex flex-col gap-1.5 ${
+                  className={`flex flex-col gap-1 ${
                     m.role === "user" ? "items-end" : "items-start"
                   }`}
                 >
                   <div
-                    className={`max-w-[92%] rounded-xl px-3.5 py-2.5 ${
+                    className={`max-w-[92%] rounded-lg px-2.5 py-1.5 ${
                       m.role === "user"
-                        ? "bg-primary text-xs text-primary-foreground"
+                        ? "bg-primary text-[11px] text-primary-foreground"
                         : "border border-border bg-background text-foreground"
                     }`}
                   >
@@ -317,11 +302,11 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
                   </div>
 
                   {m.cards && m.cards.length > 0 && (
-                    <div className="w-[92%] space-y-1.5">
-                      {m.cards.map((c, idx) => (
+                    <div className="w-[92%] space-y-1">
+                      {m.cards.slice(0, 4).map((c, idx) => (
                         <div
                           key={`${m.id}-c-${idx}`}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-subtle/50 px-3 py-2 text-xs"
+                          className="flex items-center justify-between gap-1.5 rounded border border-border bg-surface-subtle/50 px-2 py-1 text-[10.5px]"
                         >
                           <div className="min-w-0">
                             <div className="truncate font-semibold text-foreground">
@@ -338,20 +323,20 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
                               )}
                             </div>
                             {c.subtitle && (
-                              <div className="truncate text-[11px] text-muted-foreground">
+                              <div className="truncate text-[10px] text-muted-foreground">
                                 {c.subtitle}
                               </div>
                             )}
                           </div>
                           <div className="shrink-0 text-right">
                             {c.amount_npr && (
-                              <div className="font-mono text-[11px] font-bold text-foreground">
+                              <div className="font-mono text-[10.5px] font-bold text-foreground">
                                 {c.amount_npr}
                               </div>
                             )}
                             {c.badge && (
                               <span
-                                className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${badgeToneClass(
+                                className={`inline-block rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${badgeToneClass(
                                   c.badge_tone,
                                 )}`}
                               >
@@ -365,7 +350,7 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
                   )}
 
                   {m.actions && m.actions.length > 0 && (
-                    <div className="flex w-[92%] flex-wrap gap-1.5">
+                    <div className="flex w-[92%] flex-wrap gap-1">
                       {m.actions.map((act, idx) => {
                         if (act.action_id === "open_link" && act.href) {
                           return (
@@ -373,10 +358,10 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
                               key={`${m.id}-a-${idx}`}
                               href={act.href}
                               onClick={() => setOpen(false)}
-                              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-foreground hover:border-primary hover:text-primary"
+                              className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-1 text-[10px] font-semibold text-foreground hover:border-primary hover:text-primary"
                             >
                               <span>{act.label}</span>
-                              <ArrowUpRight className="h-3 w-3" />
+                              <ArrowUpRight className="h-2.5 w-2.5" />
                             </Link>
                           );
                         }
@@ -387,9 +372,9 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
                             type="button"
                             disabled={actionMut.isPending}
                             onClick={() => actionMut.mutate(act)}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
                           >
-                            <CheckCircle2 className="h-3 w-3" />
+                            <CheckCircle2 className="h-2.5 w-2.5" />
                             <span>{act.label}</span>
                           </button>
                         );
@@ -400,18 +385,16 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
               ))}
 
               {chatMut.isPending && (
-                <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                <div className="inline-flex items-center gap-1.5 rounded border border-border bg-background px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin text-primary" />
                   <span>
-                    {displayLang === "ne"
-                      ? "वास्तविक खाता र नीति जाँच गर्दैछु..."
-                      : "Checking live ledger & policy records..."}
+                    {displayLang === "ne" ? "जाँच गर्दैछु..." : "Checking ledger..."}
                   </span>
                 </div>
               )}
 
               {actionMsg && (
-                <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">
                   {actionMsg}
                 </div>
               )}
@@ -419,13 +402,13 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
             </div>
 
             {messages.length > 0 && (
-              <div className="flex gap-1.5 overflow-x-auto border-t border-border bg-surface-subtle/40 px-3 py-2">
+              <div className="flex gap-1 overflow-x-auto border-t border-border bg-surface-subtle/40 px-2 py-1.5">
                 {starterPrompts.map((p) => (
                   <button
                     key={p}
                     type="button"
                     onClick={() => submitQuestion(p)}
-                    className="shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[10px] font-medium text-muted-foreground hover:border-primary hover:text-foreground"
+                    className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 text-[9.5px] font-medium text-muted-foreground hover:border-primary hover:text-foreground"
                   >
                     {p}
                   </button>
@@ -438,7 +421,7 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
                 e.preventDefault();
                 submitQuestion();
               }}
-              className="flex items-center gap-2 border-t border-border p-3"
+              className="flex items-center gap-1.5 border-t border-border p-2"
             >
               <input
                 type="text"
@@ -446,18 +429,18 @@ export function CopilotDrawer({ appLocale }: { appLocale: "en" | "ne" }) {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   displayLang === "ne"
-                    ? "सोध्नुहोस्: kasko kati baki xa / payment uthaunu paryo..."
-                    : "Ask: Who owes what? / Why aren't messages going?"
+                    ? "प्रश्न सोध्नुहोस्..."
+                    : "Ask a question..."
                 }
-                className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
+                className="flex-1 rounded border border-border bg-background px-2.5 py-1.5 text-[11px] outline-none focus:border-primary"
               />
               <button
                 type="submit"
                 disabled={chatMut.isPending || !input.trim()}
                 aria-label="Send message to Copilot"
-                className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center rounded bg-primary px-2.5 py-1.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
-                <Send className="h-3.5 w-3.5" />
+                <Send className="h-3 w-3" />
               </button>
             </form>
         </aside>
