@@ -29,7 +29,7 @@ export default function AuditPage() {
 
   const { data: events = [], isLoading, error } = useQuery<AuditEventRecord[], ApiError>({
     queryKey: ["audit", "events"],
-    queryFn: () => apiFetch<AuditEventRecord[]>("/audit/events?limit=250"),
+    queryFn: () => apiFetch<AuditEventRecord[]>("/audit/events?limit=200"),
   });
 
   const filteredEvents = useMemo(() => {
