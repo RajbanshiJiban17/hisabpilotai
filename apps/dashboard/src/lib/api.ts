@@ -945,10 +945,12 @@ export interface BackupFileRecord {
 
 export interface GoLiveChecklistItemRecord {
   key: string;
+  section?: string;
   label: string;
   passed: boolean;
   detail: string;
   required: boolean;
+  manual_attestation_key?: string | null;
 }
 
 export interface SystemJobRecord {

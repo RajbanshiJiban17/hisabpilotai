@@ -26,9 +26,15 @@ npm-debug.log*
 .env
 .env.local
 .env.*.local
+.env.sync-agent
 *.pem
 *.key
+*.crt
+*.srl
 *.enc
+infra/proxy/certs/*
+!infra/proxy/certs/.gitkeep
+logs/
 backups/
 exports/incoming/*
 exports/archive/*

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import shutil
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
+import httpx
 from redis import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import select, text
@@ -16,9 +17,27 @@ from sqlalchemy.orm import Session
 from services.imports.freshness import refresh_company_freshness
 from services.messaging.orchestrator import get_effective_send_mode
 from shared.config import get_settings
-from shared.db.models.core import ProviderCredential, SystemJob, SystemSetting
-from shared.db.models.enums import ChannelType, SystemJobStatus
-from shared.schemas.day6 import DetailedHealthComponentOut, DetailedHealthResponse, SystemJobOut
+from shared.db.models.core import AuditEvent, ProviderCredential, SystemJob, SystemSetting
+from shared.db.models.enums import (
+    ChannelType,
+    ExceptionSeverity,
+    ExceptionStatus,
+    ExceptionType,
+    NotificationStatus,
+    SystemJobStatus,
+)
+from shared.db.models.notifications import ExceptionRecord, Notification
+from shared.schemas.day6 import (
+    DetailedHealthComponentOut,
+    DetailedHealthResponse,
+    OperationalAlertOut,
+    SystemJobOut,
+)
+from shared.security.audit import AuditService
+from shared.security.logging import get_logger
+from shared.security.ssrf import validate_external_url
+
+logger = get_logger("hisabpilot.monitoring")
 
 
 def collect_detailed_health(db: Session, *, company_id: int) -> DetailedHealthResponse:
@@ -238,6 +257,56 @@ def collect_detailed_health(db: Session, *, company_id: int) -> DetailedHealthRe
         )
     )
 
+    alerts: list[OperationalAlertOut] = []
+    failed_job_alert = False
+
+    if unhealthy:
+        alerts.append(
+            OperationalAlertOut(
+                code="DATABASE_UNAVAILABLE",
+                severity="critical",
+                title="Database connectivity failure",
+                detail="Primary MySQL database failed health query.",
+                triggered_at=now,
+            )
+        )
+    if stale_alert:
+        alerts.append(
+            OperationalAlertOut(
+                code="STALE_DATA_ALERT",
+                severity="warning",
+                title="BUSY export stale-data guard active",
+                detail=next(
+                    (c.detail for c in components if c.name == "sync_agent"), "Data is stale"
+                ),
+                triggered_at=now,
+            )
+        )
+    failed_list = [j for j in jobs if j.run_status == SystemJobStatus.FAILED]
+    if failed_list:
+        failed_job_alert = True
+        alerts.append(
+            OperationalAlertOut(
+                code="FAILED_JOB_ALERT",
+                severity="critical",
+                title=f"{len(failed_list)} scheduled job(s) failed",
+                detail=", ".join(
+                    f"{j.job_type}: {j.last_error or 'error'}" for j in failed_list[:3]
+                ),
+                triggered_at=now,
+            )
+        )
+    if disk_warn:
+        alerts.append(
+            OperationalAlertOut(
+                code="DISK_PRESSURE_ALERT",
+                severity="warning",
+                title="Low server disk space",
+                detail=f"{free_gb} GB free ({used_pct}% used)",
+                triggered_at=now,
+            )
+        )
+
     overall: Literal["ok", "degraded", "unhealthy"] = (
         "unhealthy" if unhealthy else ("degraded" if degraded else "ok")
     )
@@ -247,6 +316,134 @@ def collect_detailed_health(db: Session, *, company_id: int) -> DetailedHealthRe
         data_mode=sys_setting.data_mode.value if sys_setting else settings.data_mode,
         send_mode=effective_mode,
         stale_data_alert=stale_alert,
+        failed_job_alert=failed_job_alert,
+        alerts=alerts,
         components=components,
         recent_jobs=[SystemJobOut.model_validate(j) for j in jobs],
     )
+
+
+def evaluate_and_emit_operational_alerts(
+    db: Session,
+    *,
+    company_id: int,
+    now_utc: datetime | None = None,
+) -> list[OperationalAlertOut]:
+    """Raise deduplicated exceptions, audit events, & webhook alerts on stale/failed jobs."""
+    now = now_utc or datetime.now(UTC)
+    report = collect_detailed_health(db, company_id=company_id)
+
+    # Auto-resolve STALE_DATA exceptions when sync freshness recovers
+    open_stale = list(
+        db.execute(
+            select(ExceptionRecord).where(
+                ExceptionRecord.company_id == company_id,
+                ExceptionRecord.exception_type == ExceptionType.STALE_DATA,
+                ExceptionRecord.status.in_([ExceptionStatus.OPEN, ExceptionStatus.IN_PROGRESS]),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not report.stale_data_alert:
+        for exc_row in open_stale:
+            exc_row.status = ExceptionStatus.RESOLVED
+            exc_row.resolved_at = now
+            exc_row.resolution_notes = "Automatically resolved after fresh BUSY sync."
+    elif not open_stale:
+        stale_msg = next(
+            (a.detail for a in report.alerts if a.code == "STALE_DATA_ALERT"),
+            "Stale-data guard active",
+        )
+        db.add(
+            ExceptionRecord(
+                company_id=company_id,
+                exception_type=ExceptionType.STALE_DATA,
+                severity=ExceptionSeverity.HIGH,
+                status=ExceptionStatus.OPEN,
+                linked_entity_type="system_setting",
+                linked_entity_id=str(company_id),
+                details=f"Stale BUSY Sync Alert: {stale_msg}",
+            )
+        )
+        AuditService.record_event(
+            db,
+            company_id=company_id,
+            actor_user_id=None,
+            actor_role="system",
+            action="monitoring.stale_data_alert",
+            entity_type="system_setting",
+            entity_id=company_id,
+            after={"detail": stale_msg},
+        )
+        logger.warning("monitoring_stale_data_alert", company_id=company_id, detail=stale_msg)
+
+    # Check failed jobs & dead-letter notifications
+    alerts = list(report.alerts)
+    dead_count = len(
+        db.execute(
+            select(Notification.id).where(
+                Notification.company_id == company_id,
+                Notification.status == NotificationStatus.DEAD_LETTER,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if dead_count > 0:
+        alerts.append(
+            OperationalAlertOut(
+                code="DEAD_LETTER_ALERT",
+                severity="warning",
+                title=f"{dead_count} dead-letter notification(s)",
+                detail="One or more notifications exhausted retries and need review.",
+                triggered_at=now,
+            )
+        )
+
+    if report.failed_job_alert:
+        cutoff = now - timedelta(hours=1)
+        recent_audit = db.execute(
+            select(AuditEvent.id).where(
+                AuditEvent.company_id == company_id,
+                AuditEvent.action == "monitoring.failed_job_alert",
+                AuditEvent.created_at >= cutoff,
+            )
+        ).first()
+        if recent_audit is None:
+            job_summary = next(
+                (a.detail for a in report.alerts if a.code == "FAILED_JOB_ALERT"),
+                "Background job failure detected",
+            )
+            AuditService.record_event(
+                db,
+                company_id=company_id,
+                actor_user_id=None,
+                actor_role="system",
+                action="monitoring.failed_job_alert",
+                entity_type="system_job",
+                entity_id=company_id,
+                after={"detail": job_summary},
+            )
+            logger.error("monitoring_failed_job_alert", company_id=company_id, detail=job_summary)
+
+    webhook_url = get_settings().ops_alert_webhook_url.strip()
+    if alerts and webhook_url:
+        try:
+            safe_url = validate_external_url(
+                webhook_url, require_https=get_settings().app_env == "production"
+            )
+            with httpx.Client(timeout=5.0, follow_redirects=False) as client:
+                client.post(
+                    safe_url,
+                    json={
+                        "company_id": company_id,
+                        "overall_status": report.overall_status,
+                        "alerts": [a.model_dump(mode="json") for a in alerts],
+                    },
+                )
+        except Exception as exc:
+            logger.warning("ops_alert_webhook_failed", company_id=company_id, error=str(exc))
+
+    db.commit()
+    return alerts

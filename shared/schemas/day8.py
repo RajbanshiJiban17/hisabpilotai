@@ -82,10 +82,12 @@ class BackupFileOut(APIModel):
 
 class GoLiveChecklistItemOut(APIModel):
     key: str
+    section: str = "16.1"
     label: str
     passed: bool
     detail: str
     required: bool = True
+    manual_attestation_key: str | None = None
 
 
 class AdminOverviewResponse(APIModel):
@@ -104,3 +106,6 @@ class AdminOverviewResponse(APIModel):
 class GoLiveDecisionRequest(APIModel):
     approve: bool
     notes: str | None = Field(default=None, max_length=500)
+    reconciliation_test_date: str | None = Field(default=None, max_length=32)
+    support_contact: str | None = Field(default=None, max_length=200)
+    attestations: dict[str, bool] = Field(default_factory=dict)

@@ -19,9 +19,11 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "test", "staging", "production"] = "development"
     app_name: str = "HisabPilot AI"
+    app_version: str = "0.1.0"
     app_timezone: str = "Asia/Kathmandu"
     app_currency: str = "NPR"
     log_level: str = "INFO"
+    ops_alert_webhook_url: str = ""
 
     # Safety operating modes (fail-closed defaults)
     data_mode: Literal["demo", "shadow", "live"] = "demo"

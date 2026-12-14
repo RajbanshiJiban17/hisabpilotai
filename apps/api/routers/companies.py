@@ -14,10 +14,15 @@ from sqlalchemy.orm import Session
 from apps.api.deps import require_csrf, require_permission
 from services.messaging.adapters import summarize_provider_credentials
 from shared.config import get_settings
-from shared.db.models.core import Company, SystemJob, SystemSetting, User
-from shared.db.models.enums import LanguageCode, SendMode
-from shared.db.models.notifications import MessageTemplate, Policy
-from shared.db.models.receivables import ImportJob, PartyContact
+from shared.db.models.core import Company, ProviderCredential, SystemJob, SystemSetting, User
+from shared.db.models.enums import LanguageCode, SendMode, UserRole
+from shared.db.models.notifications import MessageTemplate, Notification, Policy
+from shared.db.models.receivables import (
+    ColumnMapping,
+    ImportJob,
+    PartyContact,
+    PaymentAllocation,
+)
 from shared.db.session import get_db
 from shared.schemas.company import (
     CompanyOut,
@@ -155,8 +160,23 @@ def _build_go_live_checklist(
     company_id: int,
     setting: SystemSetting,
 ) -> list[GoLiveChecklistItemOut]:
+    """Evaluate all 8 PDF §16.1 Go-Live readiness items using DB evidence & owner attestations."""
+    saved_meta = dict(setting.go_live_checklist_json or {})
+    attestations: dict[str, bool] = dict(saved_meta.get("attestations") or {})
+    test_date = str(saved_meta.get("reconciliation_test_date") or "").strip()
+    support_contact = str(saved_meta.get("support_contact") or "").strip()
+
+    mapping_cnt = db.execute(
+        select(func.count(ColumnMapping.id)).where(
+            ColumnMapping.company_id == company_id,
+            ColumnMapping.is_active.is_(True),
+        )
+    ).scalar_one()
     import_cnt = db.execute(
         select(func.count(ImportJob.id)).where(ImportJob.company_id == company_id)
+    ).scalar_one()
+    alloc_cnt = db.execute(
+        select(func.count(PaymentAllocation.id)).where(PaymentAllocation.company_id == company_id)
     ).scalar_one()
     policy_cnt = db.execute(
         select(func.count(Policy.id)).where(
@@ -176,52 +196,131 @@ def _build_go_live_checklist(
     contact_cnt = db.execute(
         select(func.count(PartyContact.id)).where(PartyContact.company_id == company_id)
     ).scalar_one()
+    provider_cnt = db.execute(
+        select(func.count(ProviderCredential.id)).where(
+            ProviderCredential.company_id == company_id,
+            ProviderCredential.is_active.is_(True),
+        )
+    ).scalar_one()
+    approver_cnt = db.execute(
+        select(func.count(User.id)).where(
+            User.company_id == company_id,
+            User.is_active.is_(True),
+            User.role.in_([UserRole.OWNER_ADMIN, UserRole.SUPERVISOR_APPROVER]),
+        )
+    ).scalar_one()
+    notif_cnt = db.execute(
+        select(func.count(Notification.id)).where(Notification.company_id == company_id)
+    ).scalar_one()
+    _, backup_files = _list_backups()
+
+    reconciled_attested = bool(attestations.get("s16_1_totals_reconciled"))
+    backup_attested = bool(attestations.get("s16_1_backups_restore_tested"))
+    test_msg_attested = bool(attestations.get("s16_1_test_messages_scenarios"))
+    staff_attested = bool(attestations.get("s16_1_staff_trained_rollback"))
 
     return [
         GoLiveChecklistItemOut(
-            key="import_verified",
-            label="At least one BUSY dataset imported & validated",
-            passed=import_cnt > 0,
-            detail=f"{import_cnt} import job(s) recorded",
+            key="s16_1_busy_mapping",
+            section="16.1 #1",
+            label="BUSY export sample and field mapping signed off",
+            passed=import_cnt > 0 and mapping_cnt > 0,
+            detail=f"{mapping_cnt} active mapping(s), {import_cnt} BUSY import job(s)",
+            required=True,
         ),
         GoLiveChecklistItemOut(
-            key="policy_active",
-            label="Active reminder policy configured with quiet hours",
-            passed=policy_cnt > 0,
-            detail=f"{policy_cnt} active policy version(s)",
-        ),
-        GoLiveChecklistItemOut(
-            key="templates_bilingual",
-            label="Approved English & Nepali templates active",
-            passed=LanguageCode.EN in tpl_langs and LanguageCode.NE in tpl_langs,
-            detail="EN + NE templates verified"
-            if (LanguageCode.EN in tpl_langs and LanguageCode.NE in tpl_langs)
-            else "Missing EN or NE approved template",
-        ),
-        GoLiveChecklistItemOut(
-            key="contacts_present",
-            label="Customer contacts separated and validated",
-            passed=contact_cnt > 0,
-            detail=f"{contact_cnt} contact record(s)",
-        ),
-        GoLiveChecklistItemOut(
-            key="fresh_sync",
-            label="Data freshness within configured stale window",
-            passed=not setting.is_data_stale,
+            key="s16_1_totals_reconciled",
+            section="16.1 #2",
+            label="Outstanding totals reconciled with BUSY for a defined test date",
+            passed=(alloc_cnt > 0 and bool(test_date)) or reconciled_attested,
             detail=(
-                "Data is fresh"
-                if not setting.is_data_stale
-                else "Stale-data guard currently active"
+                f"Reconciled ({alloc_cnt} allocation(s), test date: {test_date or 'confirmed'})"
+                if ((alloc_cnt > 0 and bool(test_date)) or reconciled_attested)
+                else f"{alloc_cnt} allocation(s); confirm reconciliation test date below"
             ),
             required=False,
+            manual_attestation_key="s16_1_totals_reconciled",
+        ),
+        GoLiveChecklistItemOut(
+            key="s16_1_policy_templates",
+            section="16.1 #3",
+            label="Company policy and message templates approved by owner",
+            passed=policy_cnt > 0 and LanguageCode.EN in tpl_langs and LanguageCode.NE in tpl_langs,
+            detail=(
+                f"{policy_cnt} active policy version(s), EN + NE templates verified"
+                if (
+                    policy_cnt > 0 and LanguageCode.EN in tpl_langs and LanguageCode.NE in tpl_langs
+                )
+                else "Requires active policy + approved EN & NE templates"
+            ),
+            required=True,
+        ),
+        GoLiveChecklistItemOut(
+            key="s16_1_contacts_channels_optout",
+            section="16.1 #4",
+            label="Contact permissions, channel configuration and opt-out process verified",
+            passed=contact_cnt > 0 and provider_cnt > 0,
+            detail=f"{contact_cnt} contact(s), {provider_cnt} active channel provider(s)",
+            required=True,
+        ),
+        GoLiveChecklistItemOut(
+            key="s16_1_approval_escalation_roles",
+            section="16.1 #5",
+            label="Approval roles and escalation owners assigned",
+            passed=approver_cnt > 0,
+            detail=f"{approver_cnt} active Owner/Supervisor approver user(s)",
+            required=True,
+        ),
+        GoLiveChecklistItemOut(
+            key="s16_1_backups_restore_tested",
+            section="16.1 #6",
+            label="Backups and restore procedure tested",
+            passed=len(backup_files) > 0 or backup_attested,
+            detail=(
+                f"{len(backup_files)} encrypted backup(s) / restore drill verified"
+                if (len(backup_files) > 0 or backup_attested)
+                else "Run encrypted backup + restore script & confirm below"
+            ),
+            required=False,
+            manual_attestation_key="s16_1_backups_restore_tested",
+        ),
+        GoLiveChecklistItemOut(
+            key="s16_1_test_messages_scenarios",
+            section="16.1 #7",
+            label="Test messages completed; duplicate and failure scenarios passed",
+            passed=notif_cnt > 0 or test_msg_attested,
+            detail=(
+                f"{notif_cnt} sandbox/test notification(s) recorded"
+                if (notif_cnt > 0 or test_msg_attested)
+                else "Complete sandbox test sends & confirm below"
+            ),
+            required=False,
+            manual_attestation_key="s16_1_test_messages_scenarios",
+        ),
+        GoLiveChecklistItemOut(
+            key="s16_1_staff_trained_rollback",
+            section="16.1 #8",
+            label="Staff trained; support and rollback contact documented",
+            passed=staff_attested and bool(support_contact),
+            detail=(
+                f"Support/rollback contact: {support_contact}"
+                if (staff_attested and support_contact)
+                else "Document support/rollback contact & confirm training below"
+            ),
+            required=False,
+            manual_attestation_key="s16_1_staff_trained_rollback",
         ),
         GoLiveChecklistItemOut(
             key="owner_signoff",
-            label="Owner explicit Go-Live sign-off recorded",
-            passed=setting.go_live_approved,
-            detail=f"Approved at {setting.go_live_approved_at.isoformat()}"
-            if setting.go_live_approved and setting.go_live_approved_at
-            else "Pending Owner approval",
+            section="16.1 Sign-off",
+            label="Owner explicit Go-Live sign-off recorded (data fresh check)",
+            passed=setting.go_live_approved and not setting.is_data_stale,
+            detail=(
+                f"Approved at {setting.go_live_approved_at.isoformat()}"
+                if setting.go_live_approved and setting.go_live_approved_at
+                else "Pending Owner sign-off"
+            ),
+            required=True,
         ),
     ]
 
@@ -310,12 +409,25 @@ def decide_go_live_checklist(
         "send_mode": setting.send_mode.value,
     }
     now = datetime.now(UTC)
+    existing_meta = dict(setting.go_live_checklist_json or {})
+    merged_attestations = dict(existing_meta.get("attestations") or {})
+    merged_attestations.update(payload.attestations or {})
+
     setting.go_live_approved = payload.approve
     setting.go_live_approved_by = current_user.id if payload.approve else None
     setting.go_live_approved_at = now if payload.approve else None
     setting.go_live_checklist_json = {
-        "items": [{"key": c.key, "passed": c.passed, "detail": c.detail} for c in checklist],
+        "items": [
+            {"key": c.key, "section": c.section, "passed": c.passed, "detail": c.detail}
+            for c in checklist
+        ],
         "notes": payload.notes,
+        "reconciliation_test_date": (
+            payload.reconciliation_test_date or existing_meta.get("reconciliation_test_date")
+        ),
+        "support_contact": payload.support_contact or existing_meta.get("support_contact"),
+        "attestations": merged_attestations,
+        "version": get_settings().app_version,
         "decided_at": now.isoformat(),
     }
     if not payload.approve and setting.send_mode == SendMode.LIVE:

@@ -1,0 +1,11 @@
+[Unit]
+Description=HisabPilot AI Encrypted MySQL Daily Backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hisabpilot-ai
+ExecStart=/bin/bash /opt/hisabpilot-ai/scripts/backup_mysql.sh
+StandardOutput=journal
+StandardError=journal

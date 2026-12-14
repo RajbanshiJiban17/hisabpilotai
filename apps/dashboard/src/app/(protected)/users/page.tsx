@@ -52,6 +52,9 @@ export default function UsersPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [goLiveNotes, setGoLiveNotes] = useState("Owner verified pilot checklist readiness.");
+  const [reconciliationTestDate, setReconciliationTestDate] = useState("");
+  const [supportContact, setSupportContact] = useState("");
+  const [attestations, setAttestations] = useState<Record<string, boolean>>({});
 
   const { data: users = [], isLoading, error } = useQuery<UserRecord[], ApiError>({
     queryKey: ["users"],
@@ -126,7 +129,13 @@ export default function UsersPage() {
     mutationFn: (approve: boolean) =>
       apiFetch<SystemSettingRecord>("/companies/current/go-live", {
         method: "POST",
-        body: JSON.stringify({ approve, notes: goLiveNotes }),
+        body: JSON.stringify({
+          approve,
+          notes: goLiveNotes,
+          reconciliation_test_date: reconciliationTestDate || undefined,
+          support_contact: supportContact || undefined,
+          attestations,
+        }),
       }),
     onSuccess: (res) => {
       setErrorMsg(null);
@@ -381,9 +390,11 @@ export default function UsersPage() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-primary" />
                 <div>
-                  <h2 className="text-sm font-bold tracking-tight">Owner Go-Live Checklist</h2>
+                  <h2 className="text-sm font-bold tracking-tight">
+                    Owner Go-Live Checklist (PDF §16.1)
+                  </h2>
                   <p className="text-xs text-muted-foreground">
-                    All required checks must pass before live messaging unlocks.
+                    All 8 PDF §16.1 readiness gates and Owner sign-off before live messaging unlocks · Release v0.1.0.
                   </p>
                 </div>
               </div>
@@ -394,28 +405,76 @@ export default function UsersPage() {
             </div>
 
             <div className="divide-y divide-border rounded-md border border-border bg-background/60">
-              {overview.checklist.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
-                >
-                  <div className="flex items-center gap-2.5">
-                    {item.passed ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : (
-                      <XCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                    )}
-                    <div>
-                      <div className="font-semibold text-foreground">{item.label}</div>
-                      <div className="text-[11px] text-muted-foreground">{item.detail}</div>
+              {overview.checklist.map((item) => {
+                const attKey = item.manual_attestation_key ?? null;
+                const checked = item.passed || (attKey ? Boolean(attestations[attKey]) : false);
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      {checked ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                      ) : (
+                        <XCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                      )}
+                      <div>
+                        <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                          {item.section && (
+                            <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                              {item.section}
+                            </span>
+                          )}
+                          <span>{item.label}</span>
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">{item.detail}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {attKey && !overview.settings.go_live_approved && (
+                        <label className="flex cursor-pointer items-center gap-1 rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setAttestations((prev) => ({
+                                ...prev,
+                                [attKey]: e.target.checked,
+                              }))
+                            }
+                            className="h-3 w-3 accent-primary"
+                          />
+                          Verify
+                        </label>
+                      )}
+                      <StatusPill
+                        label={checked ? "Ready" : item.required ? "Required" : "Sign-off"}
+                        tone={checked ? "success" : item.required ? "warning" : "neutral"}
+                      />
                     </div>
                   </div>
-                  <StatusPill
-                    label={item.passed ? "Ready" : item.required ? "Required" : "Advisory"}
-                    tone={item.passed ? "success" : item.required ? "warning" : "neutral"}
-                  />
-                </div>
-              ))}
+                );
+              })}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input
+                type="date"
+                aria-label="BUSY reconciliation test date"
+                value={reconciliationTestDate}
+                onChange={(e) => setReconciliationTestDate(e.target.value)}
+                placeholder="Reconciliation test date"
+                className="khata-input text-xs"
+              />
+              <input
+                type="text"
+                aria-label="Support and rollback contact"
+                value={supportContact}
+                onChange={(e) => setSupportContact(e.target.value)}
+                placeholder="Support & rollback contact (name / phone / email)"
+                className="khata-input text-xs"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">

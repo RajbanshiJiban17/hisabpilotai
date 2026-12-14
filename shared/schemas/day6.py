@@ -140,6 +140,14 @@ class DailySummaryGenerateRequest(APIModel):
     use_ai: bool = True
 
 
+class OperationalAlertOut(APIModel):
+    code: str
+    severity: Literal["warning", "critical"]
+    title: str
+    detail: str
+    triggered_at: datetime
+
+
 class DetailedHealthComponentOut(APIModel):
     name: str
     status: Literal["ok", "warning", "unavailable"]
@@ -153,5 +161,7 @@ class DetailedHealthResponse(APIModel):
     data_mode: str
     send_mode: SendMode
     stale_data_alert: bool
+    failed_job_alert: bool = False
+    alerts: list[OperationalAlertOut] = Field(default_factory=list)
     components: list[DetailedHealthComponentOut]
     recent_jobs: list[SystemJobOut] = Field(default_factory=list)

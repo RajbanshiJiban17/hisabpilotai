@@ -16,6 +16,7 @@ from services.messaging.orchestrator import (
 )
 from services.pipeline.daily_pipeline import run_end_to_end_daily_pipeline
 from services.policy.evaluator import evaluate_and_record_company_policies
+from services.reporting.health import evaluate_and_emit_operational_alerts
 from shared.config import get_settings
 from shared.db.models.core import Company
 from shared.db.models.enums import NotificationStatus
@@ -55,6 +56,10 @@ celery_app.conf.update(
         "notification-queue-processor": {
             "task": "apps.worker.celery_app.process_notification_queue",
             "schedule": crontab(minute="*/2"),
+        },
+        "operational-health-alert-monitor": {
+            "task": "apps.worker.celery_app.monitor_operational_health",
+            "schedule": crontab(minute="*/15"),
         },
     },
 )
@@ -188,3 +193,21 @@ def run_daily_pipeline_task(company_id: int | None = None) -> dict[str, object]:
             }
             logger.info("daily_pipeline_completed", company_id=comp.id, **results[comp.id])
     return {"companies_processed": len(results), "results": results}
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="apps.worker.celery_app.monitor_operational_health"
+)
+def monitor_operational_health(company_id: int | None = None) -> dict[str, object]:
+    """Run periodic stale-data and failed-job monitoring alerts across active companies."""
+    factory = get_session_factory()
+    alert_counts: dict[int, int] = {}
+    with factory() as db:
+        stmt = select(Company).where(Company.status == "active")
+        if company_id is not None:
+            stmt = stmt.where(Company.id == company_id)
+        companies = list(db.execute(stmt).scalars().all())
+        for comp in companies:
+            alerts = evaluate_and_emit_operational_alerts(db, company_id=comp.id)
+            alert_counts[comp.id] = len(alerts)
+    return {"companies_checked": len(alert_counts), "alert_counts": alert_counts}

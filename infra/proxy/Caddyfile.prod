@@ -1,0 +1,54 @@
+# Production Caddy Reverse Proxy Configuration
+# Supports two deployment modes controlled via environment variables:
+#   1. Office LAN / Internal Server (default):
+#        SITE_ADDRESS=https://localhost   (or https://hisabpilot.local)
+#        TLS_MODE=internal                (Caddy internal CA / self-signed TLS)
+#      Or supply custom SAN certs at /etc/caddy/certs/server.crt + server.key
+#   2. Public Domain (Let's Encrypt automatic HTTPS):
+#        SITE_ADDRESS=app.yourcompany.com
+#        ACME_EMAIL=it-admin@yourcompany.com
+#        TLS_MODE=admin@yourcompany.com   (or set SITE_ADDRESS=app.company.com and remove `tls internal`)
+
+{
+	email {$ACME_EMAIL:admin@hisabpilot.local}
+	admin 127.0.0.1:2019
+}
+
+{$SITE_ADDRESS:https://localhost} {
+	tls {$TLS_MODE:internal}
+	encode gzip zstd
+
+	request_body {
+		max_size 25MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+
+	@api path /api/* /health /openapi.json
+	handle @api {
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy dashboard:3000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

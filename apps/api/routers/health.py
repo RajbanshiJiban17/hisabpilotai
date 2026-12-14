@@ -48,6 +48,7 @@ def health_check(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
 
     return {
         "status": "ok" if redis_ok else "degraded",
+        "version": settings.app_version,
         "database": "ok",
         "redis": "ok" if redis_ok else "unavailable",
         "data_mode": settings.data_mode,
