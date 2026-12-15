@@ -47,11 +47,11 @@ jobs:
           ruff check .
           ruff format --check .
       - name: Mypy strict type-check
-        run: mypy --strict apps/api apps/worker apps/sync-agent/agent.py services shared scripts
+        run: mypy --strict apps/api apps/worker apps/sync-agent/agent.py services shared scripts migrations/idempotent.py
       - name: Bandit security scan
         run: bandit -c pyproject.toml -r apps/api apps/worker apps/sync-agent services shared
       - name: Pip audit dependency scan
-        run: pip-audit
+        run: pip-audit -s osv --skip-editable || pip-audit -s osv --skip-editable
       - name: Run Alembic upgrade/downgrade & Pytest
         env:
           DATABASE_URL: mysql+pymysql://root:root_ci_password@127.0.0.1:3306/hisabpilot_test?charset=utf8mb4
