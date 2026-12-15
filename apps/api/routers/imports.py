@@ -231,7 +231,7 @@ def list_import_jobs(
     current_user: Annotated[User, Depends(require_permission(Permission.IMPORTS_READ))],
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=10_000_000),
 ) -> list[ImportJobOut]:
     jobs = (
         db.execute(

@@ -121,7 +121,7 @@ def list_parties(
     status_filter: Annotated[PartyStatus | None, Query(alias="status")] = None,
     include_merged: bool = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
 ) -> list[PartySummaryOut]:
     stmt = select(Party).where(Party.company_id == current_user.company_id)
     if not include_merged:
@@ -217,7 +217,7 @@ def list_parties_paged(
     include_merged: bool = False,
     sort_by: PartySortField = "outstanding",
     sort_dir: SortDirection = "desc",
-    page: Annotated[int, Query(ge=1)] = 1,
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 25,
 ) -> PagedPartiesResponse:
     cid = current_user.company_id

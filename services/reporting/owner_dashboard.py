@@ -84,50 +84,61 @@ def build_owner_dashboard(
     has_due = Invoice.due_date_missing.is_(False) & Invoice.due_date.is_not(None)
     missing_cond = Invoice.due_date_missing.is_(True) | Invoice.due_date.is_(None)
 
-    cond_upcoming_win = (
-        has_due & (Invoice.due_date > eff_date) & (Invoice.due_date <= d_upcoming_end)
-    )
-    cond_upcoming_all = has_due & (Invoice.due_date > eff_date)
-    cond_due_today = has_due & (Invoice.due_date == eff_date)
     cond_overdue_all = has_due & (Invoice.due_date < eff_date)
-    cond_b_1_7 = has_due & (Invoice.due_date < eff_date) & (Invoice.due_date >= d_7)
-    cond_b_8_15 = has_due & (Invoice.due_date < d_7) & (Invoice.due_date >= d_15)
-    cond_b_16_30 = has_due & (Invoice.due_date < d_15) & (Invoice.due_date >= d_30)
-    cond_b_31_60 = has_due & (Invoice.due_date < d_30) & (Invoice.due_date >= d_60)
-    cond_b_60p = has_due & (Invoice.due_date < d_60)
 
     def _sum_when(cond: Any) -> Any:
         return func.coalesce(func.sum(case((cond, Invoice.outstanding_amount), else_=ZERO)), ZERO)
 
-    def _cnt_when(cond: Any) -> Any:
-        return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
+    bucket_expr = case(
+        (missing_cond, "due_date_missing"),
+        (Invoice.due_date > d_upcoming_end, "upcoming_far"),
+        (Invoice.due_date > eff_date, "upcoming_win"),
+        (Invoice.due_date == eff_date, "due_today"),
+        (Invoice.due_date >= d_7, "1-7"),
+        (Invoice.due_date >= d_15, "8-15"),
+        (Invoice.due_date >= d_30, "16-30"),
+        (Invoice.due_date >= d_60, "31-60"),
+        else_="60+",
+    ).label("bkt")
 
-    inv_agg = db.execute(
+    inv_bucket_rows = db.execute(
         select(
-            func.coalesce(func.sum(Invoice.outstanding_amount), ZERO).label("total_out"),
-            func.count(Invoice.id).label("open_cnt"),
-            _sum_when(cond_due_today).label("due_today_amt"),
-            _cnt_when(cond_due_today).label("due_today_cnt"),
-            _sum_when(cond_upcoming_win).label("upcoming_win_amt"),
-            _cnt_when(cond_upcoming_win).label("upcoming_win_cnt"),
-            _sum_when(cond_upcoming_all).label("upcoming_all_amt"),
-            _cnt_when(cond_upcoming_all).label("upcoming_all_cnt"),
-            _sum_when(cond_overdue_all).label("overdue_amt"),
-            _cnt_when(cond_overdue_all).label("overdue_cnt"),
-            _sum_when(missing_cond).label("missing_amt"),
-            _cnt_when(missing_cond).label("missing_cnt"),
-            _sum_when(cond_b_1_7).label("b_1_7_amt"),
-            _cnt_when(cond_b_1_7).label("b_1_7_cnt"),
-            _sum_when(cond_b_8_15).label("b_8_15_amt"),
-            _cnt_when(cond_b_8_15).label("b_8_15_cnt"),
-            _sum_when(cond_b_16_30).label("b_16_30_amt"),
-            _cnt_when(cond_b_16_30).label("b_16_30_cnt"),
-            _sum_when(cond_b_31_60).label("b_31_60_amt"),
-            _cnt_when(cond_b_31_60).label("b_31_60_cnt"),
-            _sum_when(cond_b_60p).label("b_60p_amt"),
-            _cnt_when(cond_b_60p).label("b_60p_cnt"),
-        ).where(is_open)
-    ).one()
+            bucket_expr,
+            func.count().label("cnt"),
+            func.coalesce(func.sum(Invoice.outstanding_amount), ZERO).label("amt"),
+        )
+        .with_hint(Invoice, "USE INDEX (ix_invoices_dashboard_cover)", dialect_name="mysql")
+        .where(is_open)
+        .group_by(bucket_expr)
+    ).all()
+
+    raw_buckets: dict[str, tuple[int, Decimal]] = {}
+    total_out = ZERO
+    open_cnt = 0
+    for row in inv_bucket_rows:
+        cnt = _int(row.cnt)
+        amt = _dec(row.amt)
+        raw_buckets[str(row.bkt)] = (cnt, amt)
+        total_out = (total_out + amt).quantize(TWO_DP)
+        open_cnt += cnt
+
+    def _bkt(key: str) -> tuple[int, Decimal]:
+        return raw_buckets.get(key, (0, ZERO))
+
+    up_far_cnt, up_far_amt = _bkt("upcoming_far")
+    up_win_cnt, up_win_amt = _bkt("upcoming_win")
+    due_today_cnt, due_today_amt = _bkt("due_today")
+    b_1_7_cnt, b_1_7_amt = _bkt("1-7")
+    b_8_15_cnt, b_8_15_amt = _bkt("8-15")
+    b_16_30_cnt, b_16_30_amt = _bkt("16-30")
+    b_31_60_cnt, b_31_60_amt = _bkt("31-60")
+    b_60p_cnt, b_60p_amt = _bkt("60+")
+    missing_cnt, missing_amt = _bkt("due_date_missing")
+
+    up_all_cnt = up_far_cnt + up_win_cnt
+    up_all_amt = (up_far_amt + up_win_amt).quantize(TWO_DP)
+    overdue_cnt = b_1_7_cnt + b_8_15_cnt + b_16_30_cnt + b_31_60_cnt + b_60p_cnt
+    overdue_amt = (b_1_7_amt + b_8_15_amt + b_16_30_amt + b_31_60_amt + b_60p_amt).quantize(TWO_DP)
 
     pay_agg = db.execute(
         select(
@@ -188,16 +199,16 @@ def build_owner_dashboard(
     kpis = OwnerDashboardKpisOut(
         as_of_date=eff_date,
         upcoming_days=upcoming_days,
-        total_outstanding_npr=_dec(inv_agg.total_out),
-        open_invoices_count=_int(inv_agg.open_cnt),
-        due_today_npr=_dec(inv_agg.due_today_amt),
-        due_today_count=_int(inv_agg.due_today_cnt),
-        upcoming_due_npr=_dec(inv_agg.upcoming_win_amt),
-        upcoming_due_count=_int(inv_agg.upcoming_win_cnt),
-        overdue_npr=_dec(inv_agg.overdue_amt),
-        overdue_count=_int(inv_agg.overdue_cnt),
-        due_date_missing_npr=_dec(inv_agg.missing_amt),
-        due_date_missing_count=_int(inv_agg.missing_cnt),
+        total_outstanding_npr=total_out,
+        open_invoices_count=open_cnt,
+        due_today_npr=due_today_amt,
+        due_today_count=due_today_cnt,
+        upcoming_due_npr=up_win_amt,
+        upcoming_due_count=up_win_cnt,
+        overdue_npr=overdue_amt,
+        overdue_count=overdue_cnt,
+        due_date_missing_npr=missing_amt,
+        due_date_missing_count=missing_cnt,
         total_payments_allocated_npr=_dec(pay_agg.allocated_amt),
         total_unapplied_receipts_npr=_dec(pay_agg.unapplied_amt),
         total_advance_receipts_npr=_dec(pay_agg.advance_amt),
@@ -207,14 +218,14 @@ def build_owner_dashboard(
     )
 
     bucket_values: dict[str, tuple[int, Decimal]] = {
-        "upcoming": (_int(inv_agg.upcoming_all_cnt), _dec(inv_agg.upcoming_all_amt)),
-        "due_today": (_int(inv_agg.due_today_cnt), _dec(inv_agg.due_today_amt)),
-        "1-7": (_int(inv_agg.b_1_7_cnt), _dec(inv_agg.b_1_7_amt)),
-        "8-15": (_int(inv_agg.b_8_15_cnt), _dec(inv_agg.b_8_15_amt)),
-        "16-30": (_int(inv_agg.b_16_30_cnt), _dec(inv_agg.b_16_30_amt)),
-        "31-60": (_int(inv_agg.b_31_60_cnt), _dec(inv_agg.b_31_60_amt)),
-        "60+": (_int(inv_agg.b_60p_cnt), _dec(inv_agg.b_60p_amt)),
-        "due_date_missing": (_int(inv_agg.missing_cnt), _dec(inv_agg.missing_amt)),
+        "upcoming": (up_all_cnt, up_all_amt),
+        "due_today": (due_today_cnt, due_today_amt),
+        "1-7": (b_1_7_cnt, b_1_7_amt),
+        "8-15": (b_8_15_cnt, b_8_15_amt),
+        "16-30": (b_16_30_cnt, b_16_30_amt),
+        "31-60": (b_31_60_cnt, b_31_60_amt),
+        "60+": (b_60p_cnt, b_60p_amt),
+        "due_date_missing": (missing_cnt, missing_amt),
     }
     aging_buckets = [
         AgingBucketStatOut(
@@ -234,6 +245,7 @@ def build_owner_dashboard(
             func.coalesce(func.sum(Invoice.outstanding_amount), ZERO).label("out_amt"),
             _sum_when(cond_overdue_all).label("overdue_amt"),
         )
+        .with_hint(Invoice, "USE INDEX (ix_invoices_dashboard_cover)", dialect_name="mysql")
         .where(is_open)
         .group_by(Invoice.party_id)
         .order_by(func.sum(Invoice.outstanding_amount).desc(), Invoice.party_id.asc())

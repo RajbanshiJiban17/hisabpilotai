@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import case, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from apps.api.deps import require_csrf, require_permission
 from services.receivables.invoices import (
@@ -175,7 +175,7 @@ def list_invoices(
     as_of_date: date | None = None,
     q: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 150,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
 ) -> list[InvoiceSummaryOut]:
     eff_date = as_of_date or company_today(db, current_user.company_id)
     conds = _build_invoice_conditions(
@@ -218,7 +218,7 @@ def list_invoices_paged(
     q: str | None = None,
     sort_by: InvoiceSortField = "due_date",
     sort_dir: SortDirection = "asc",
-    page: Annotated[int, Query(ge=1)] = 1,
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 25,
 ) -> PagedInvoicesResponse:
     eff_date = as_of_date or company_today(db, current_user.company_id)
@@ -233,31 +233,29 @@ def list_invoices_paged(
         q=q,
     )
 
-    agg = db.execute(
-        select(
-            func.count(Invoice.id).label("total"),
-            func.coalesce(func.sum(Invoice.outstanding_amount), ZERO).label("total_out"),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            Invoice.status.in_([InvoiceStatus.OPEN, InvoiceStatus.PARTIAL]),
-                            1,
-                        ),
-                        else_=0,
-                    )
-                ),
-                0,
-            ).label("open_cnt"),
-            func.coalesce(
-                func.sum(case((Invoice.is_disputed.is_(True), 1), else_=0)),
-                0,
-            ).label("disputed_cnt"),
-        )
-        .select_from(Invoice)
-        .join(Party, Invoice.party_id == Party.id)
-        .where(*conds)
-    ).one()
+    agg_stmt = select(
+        func.count(Invoice.id).label("total"),
+        func.coalesce(func.sum(Invoice.outstanding_amount), ZERO).label("total_out"),
+        func.coalesce(
+            func.sum(
+                case(
+                    (
+                        Invoice.status.in_([InvoiceStatus.OPEN, InvoiceStatus.PARTIAL]),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ),
+            0,
+        ).label("open_cnt"),
+        func.coalesce(
+            func.sum(case((Invoice.is_disputed.is_(True), 1), else_=0)),
+            0,
+        ).label("disputed_cnt"),
+    ).select_from(Invoice)
+    if q and q.strip():
+        agg_stmt = agg_stmt.join(Party, Invoice.party_id == Party.id)
+    agg = db.execute(agg_stmt.where(*conds)).one()
 
     total = int(agg.total or 0)
     total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
@@ -268,7 +266,7 @@ def list_invoices_paged(
             select(Invoice)
             .join(Party, Invoice.party_id == Party.id)
             .options(
-                selectinload(Invoice.party),
+                joinedload(Invoice.party),
                 selectinload(Invoice.allocations),
                 selectinload(Invoice.adjustments),
             )

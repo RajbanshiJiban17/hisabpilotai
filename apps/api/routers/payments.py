@@ -79,7 +79,7 @@ def list_payments(
     party_id: int | None = None,
     q: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 150,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
 ) -> list[PaymentOut]:
     stmt = (
         select(Payment)

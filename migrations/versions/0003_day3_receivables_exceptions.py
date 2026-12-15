@@ -12,6 +12,15 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
+from migrations.idempotent import (
+    add_column_if_missing,
+    create_fk_if_missing,
+    create_index_if_missing,
+    create_table_if_missing,
+    drop_column_if_exists,
+    drop_fk_if_exists,
+    drop_table_if_exists,
+)
 from shared.db.base import PKIdType, UTCDateTimeType
 
 revision: str = "0003_day3_receivables_exceptions"
@@ -21,11 +30,11 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
+    add_column_if_missing(
         "parties",
         sa.Column("merged_into_party_id", PKIdType, nullable=True),
     )
-    op.create_foreign_key(
+    create_fk_if_missing(
         "fk_parties_merged_into_party_id",
         "parties",
         "parties",
@@ -34,7 +43,7 @@ def upgrade() -> None:
         ondelete="SET NULL",
     )
 
-    op.create_table(
+    create_table_if_missing(
         "party_merge_reviews",
         sa.Column("id", PKIdType, primary_key=True, autoincrement=True),
         sa.Column(
@@ -77,52 +86,52 @@ def upgrade() -> None:
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_unicode_ci",
     )
-    op.create_index(
+    create_index_if_missing(
         "ix_party_merge_company_status",
         "party_merge_reviews",
         ["company_id", "status"],
     )
 
-    op.add_column(
+    add_column_if_missing(
         "invoices",
         sa.Column("busy_pending_amount", sa.Numeric(18, 2), nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "invoices",
         sa.Column("dispute_reason", sa.String(length=500), nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "invoices",
         sa.Column("disputed_at", UTCDateTimeType, nullable=True),
     )
     op.execute(sa.text("UPDATE invoices SET busy_pending_amount = outstanding_amount"))
 
-    op.add_column(
+    add_column_if_missing(
         "payments",
         sa.Column("is_advance", sa.Boolean(), nullable=False, server_default=sa.false()),
     )
-    op.add_column(
+    add_column_if_missing(
         "payments",
         sa.Column("confidence_level", sa.String(length=16), nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "payments",
         sa.Column("reconciliation_notes", sa.String(length=500), nullable=True),
     )
 
-    op.add_column(
+    add_column_if_missing(
         "payment_allocations",
         sa.Column("confidence_level", sa.String(length=16), nullable=False, server_default="exact"),
     )
-    op.add_column(
+    add_column_if_missing(
         "payment_allocations",
         sa.Column("notes", sa.String(length=500), nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "payment_allocations",
         sa.Column("created_by_user_id", PKIdType, nullable=True),
     )
-    op.create_foreign_key(
+    create_fk_if_missing(
         "fk_allocations_created_by_user_id",
         "payment_allocations",
         "users",
@@ -131,23 +140,23 @@ def upgrade() -> None:
         ondelete="SET NULL",
     )
 
-    op.add_column(
+    add_column_if_missing(
         "exceptions",
         sa.Column("resolution_reason", sa.String(length=255), nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "exceptions",
         sa.Column("escalated", sa.Boolean(), nullable=False, server_default=sa.false()),
     )
-    op.add_column(
+    add_column_if_missing(
         "exceptions",
         sa.Column("escalated_at", UTCDateTimeType, nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "exceptions",
         sa.Column("resolved_by_user_id", PKIdType, nullable=True),
     )
-    op.create_foreign_key(
+    create_fk_if_missing(
         "fk_exceptions_resolved_by_user_id",
         "exceptions",
         "users",
@@ -156,7 +165,7 @@ def upgrade() -> None:
         ondelete="SET NULL",
     )
 
-    op.create_table(
+    create_table_if_missing(
         "exception_comments",
         sa.Column("id", PKIdType, primary_key=True, autoincrement=True),
         sa.Column(
@@ -184,7 +193,7 @@ def upgrade() -> None:
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_unicode_ci",
     )
-    op.create_index(
+    create_index_if_missing(
         "ix_exception_comments_exc",
         "exception_comments",
         ["company_id", "exception_id"],
@@ -192,30 +201,36 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_table("exception_comments")
+    drop_table_if_exists("exception_comments")
 
-    op.drop_constraint("fk_exceptions_resolved_by_user_id", "exceptions", type_="foreignkey")
-    op.drop_column("exceptions", "resolved_by_user_id")
-    op.drop_column("exceptions", "escalated_at")
-    op.drop_column("exceptions", "escalated")
-    op.drop_column("exceptions", "resolution_reason")
-
-    op.drop_constraint(
-        "fk_allocations_created_by_user_id", "payment_allocations", type_="foreignkey"
+    drop_fk_if_exists(
+        "exceptions", ["resolved_by_user_id"], preferred_name="fk_exceptions_resolved_by_user_id"
     )
-    op.drop_column("payment_allocations", "created_by_user_id")
-    op.drop_column("payment_allocations", "notes")
-    op.drop_column("payment_allocations", "confidence_level")
+    drop_column_if_exists("exceptions", "resolved_by_user_id")
+    drop_column_if_exists("exceptions", "escalated_at")
+    drop_column_if_exists("exceptions", "escalated")
+    drop_column_if_exists("exceptions", "resolution_reason")
 
-    op.drop_column("payments", "reconciliation_notes")
-    op.drop_column("payments", "confidence_level")
-    op.drop_column("payments", "is_advance")
+    drop_fk_if_exists(
+        "payment_allocations",
+        ["created_by_user_id"],
+        preferred_name="fk_allocations_created_by_user_id",
+    )
+    drop_column_if_exists("payment_allocations", "created_by_user_id")
+    drop_column_if_exists("payment_allocations", "notes")
+    drop_column_if_exists("payment_allocations", "confidence_level")
 
-    op.drop_column("invoices", "disputed_at")
-    op.drop_column("invoices", "dispute_reason")
-    op.drop_column("invoices", "busy_pending_amount")
+    drop_column_if_exists("payments", "reconciliation_notes")
+    drop_column_if_exists("payments", "confidence_level")
+    drop_column_if_exists("payments", "is_advance")
 
-    op.drop_table("party_merge_reviews")
+    drop_column_if_exists("invoices", "disputed_at")
+    drop_column_if_exists("invoices", "dispute_reason")
+    drop_column_if_exists("invoices", "busy_pending_amount")
 
-    op.drop_constraint("fk_parties_merged_into_party_id", "parties", type_="foreignkey")
-    op.drop_column("parties", "merged_into_party_id")
+    drop_table_if_exists("party_merge_reviews")
+
+    drop_fk_if_exists(
+        "parties", ["merged_into_party_id"], preferred_name="fk_parties_merged_into_party_id"
+    )
+    drop_column_if_exists("parties", "merged_into_party_id")

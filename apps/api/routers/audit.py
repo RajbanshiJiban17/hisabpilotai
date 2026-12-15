@@ -23,7 +23,7 @@ def list_audit_events(
     current_user: Annotated[User, Depends(require_permission(Permission.AUDIT_READ))],
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=10_000_000),
 ) -> list[AuditEventOut]:
     rows = (
         db.execute(

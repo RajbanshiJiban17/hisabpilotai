@@ -10,8 +10,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 
+from migrations.idempotent import add_column_if_missing, drop_column_if_exists
 from shared.db.base import UTCDateTimeType
 
 revision: str = "0002_day2_sync_freshness"
@@ -21,38 +21,38 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
+    add_column_if_missing(
         "system_settings",
         sa.Column(
             "expected_sync_time", sa.String(length=5), nullable=False, server_default="02:00"
         ),
     )
-    op.add_column(
+    add_column_if_missing(
         "system_settings",
         sa.Column("stale_after_hours", sa.Integer(), nullable=False, server_default="26"),
     )
-    op.add_column(
+    add_column_if_missing(
         "system_settings",
         sa.Column("last_successful_import_at", UTCDateTimeType, nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "system_settings",
         sa.Column("last_agent_heartbeat_at", UTCDateTimeType, nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "system_settings",
         sa.Column("is_data_stale", sa.Boolean(), nullable=False, server_default=sa.true()),
     )
-    op.add_column(
+    add_column_if_missing(
         "import_jobs",
         sa.Column("stored_file_path", sa.String(length=500), nullable=True),
     )
 
 
 def downgrade() -> None:
-    op.drop_column("import_jobs", "stored_file_path")
-    op.drop_column("system_settings", "is_data_stale")
-    op.drop_column("system_settings", "last_agent_heartbeat_at")
-    op.drop_column("system_settings", "last_successful_import_at")
-    op.drop_column("system_settings", "stale_after_hours")
-    op.drop_column("system_settings", "expected_sync_time")
+    drop_column_if_exists("import_jobs", "stored_file_path")
+    drop_column_if_exists("system_settings", "is_data_stale")
+    drop_column_if_exists("system_settings", "last_agent_heartbeat_at")
+    drop_column_if_exists("system_settings", "last_successful_import_at")
+    drop_column_if_exists("system_settings", "stale_after_hours")
+    drop_column_if_exists("system_settings", "expected_sync_time")

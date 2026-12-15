@@ -7,6 +7,7 @@ from decimal import InvalidOperation
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from apps.api.middleware.security import RequestIDMiddleware, SecurityHeadersMiddleware
 from apps.api.routers import (
@@ -82,6 +83,13 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=422,
             content={"detail": "Decimal value precision out of supported range"},
+        )
+
+    @app.exception_handler(DataError)
+    async def _db_data_error_handler(_request: Request, _exc: DataError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Input value exceeds supported database numeric/length bounds"},
         )
 
     return app

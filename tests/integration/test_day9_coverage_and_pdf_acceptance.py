@@ -1141,7 +1141,7 @@ def test_s16_01_to_14_core_modules_and_api_coverage(
         channel=ChannelType.SMS,
         effective_send_mode=SendMode.LIVE,
     )
-    assert resolved.provider_name == "sms_gateway"
+    assert resolved.provider_name == "sparrow_sms"
     assert (
         get_company_webhook_secret(db_session, company_id=company.id, provider_name="sparrow_sms")
         == "wh-sec-123456"

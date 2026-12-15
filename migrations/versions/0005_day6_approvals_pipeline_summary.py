@@ -10,8 +10,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 
+from migrations.idempotent import (
+    add_column_if_missing,
+    create_index_if_missing,
+    create_table_if_missing,
+    drop_column_if_exists,
+    drop_index_if_exists,
+    drop_table_if_exists,
+)
 from shared.db.base import PKIdType, UTCDateTimeType
 
 revision: str = "0005_day6_approvals_summary"
@@ -21,29 +28,29 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
+    add_column_if_missing(
         "system_jobs",
         sa.Column("last_duration_ms", sa.Integer(), nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "system_jobs",
         sa.Column("last_result_json", sa.JSON(), nullable=True),
     )
 
-    op.add_column(
+    add_column_if_missing(
         "approval_tasks",
         sa.Column("expires_at", UTCDateTimeType, nullable=True),
     )
-    op.add_column(
+    add_column_if_missing(
         "approval_tasks",
         sa.Column("escalated", sa.Boolean(), nullable=False, server_default=sa.false()),
     )
-    op.add_column(
+    add_column_if_missing(
         "approval_tasks",
         sa.Column("escalated_at", UTCDateTimeType, nullable=True),
     )
 
-    op.create_table(
+    create_table_if_missing(
         "daily_summaries",
         sa.Column("id", PKIdType, primary_key=True, autoincrement=True),
         sa.Column(
@@ -68,7 +75,7 @@ def upgrade() -> None:
         mysql_charset="utf8mb4",
         mysql_collate="utf8mb4_unicode_ci",
     )
-    op.create_index(
+    create_index_if_missing(
         "ix_daily_summary_company_date",
         "daily_summaries",
         ["company_id", "summary_date"],
@@ -76,12 +83,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_daily_summary_company_date", table_name="daily_summaries")
-    op.drop_table("daily_summaries")
+    drop_index_if_exists("ix_daily_summary_company_date", "daily_summaries")
+    drop_table_if_exists("daily_summaries")
 
-    op.drop_column("approval_tasks", "escalated_at")
-    op.drop_column("approval_tasks", "escalated")
-    op.drop_column("approval_tasks", "expires_at")
+    drop_column_if_exists("approval_tasks", "escalated_at")
+    drop_column_if_exists("approval_tasks", "escalated")
+    drop_column_if_exists("approval_tasks", "expires_at")
 
-    op.drop_column("system_jobs", "last_result_json")
-    op.drop_column("system_jobs", "last_duration_ms")
+    drop_column_if_exists("system_jobs", "last_result_json")
+    drop_column_if_exists("system_jobs", "last_duration_ms")

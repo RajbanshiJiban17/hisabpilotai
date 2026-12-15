@@ -272,6 +272,15 @@ class Invoice(Base, TenantMixin, TimestampMixin):
         Index("ix_invoices_company_due_date", "company_id", "due_date"),
         Index("ix_invoices_company_status_due", "company_id", "status", "due_date"),
         Index("ix_invoices_company_outstanding", "company_id", "outstanding_amount", "due_date"),
+        Index(
+            "ix_invoices_dashboard_cover",
+            "company_id",
+            "outstanding_amount",
+            "status",
+            "due_date_missing",
+            "due_date",
+            "party_id",
+        ),
         Index("ix_invoices_company_invno", "company_id", "invoice_number"),
         MYSQL_TABLE_ARGS,
     )
